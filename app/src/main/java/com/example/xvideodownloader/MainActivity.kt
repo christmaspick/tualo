@@ -11,6 +11,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -20,6 +21,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.button.MaterialButton
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -170,10 +172,78 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(18), dp(12), dp(18), dp(24))
             }
         scroll.addView(body)
-        setContentView(scroll)
+        val drawer = DrawerLayout(this)
+        drawer.addView(scroll, DrawerLayout.LayoutParams(-1, -1))
+        val menu =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("tualo", 24).apply { paint.isFakeBoldText = true })
+            }
+        val side =
+            ScrollView(this).apply {
+                setBackgroundColor(panel)
+                addView(menu)
+            }
+        ViewCompat.setOnApplyWindowInsetsListener(side) { v, w ->
+            val pad =
+                w.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+            v.setPadding(
+                dp(16) + pad.left,
+                dp(20) + pad.top,
+                dp(16) + pad.right,
+                dp(16) + pad.bottom,
+            )
+            w
+        }
+        drawer.addView(side, DrawerLayout.LayoutParams(dp(284), -1, Gravity.START))
+        fun item(name: String, action: () -> Unit) {
+            menu.addView(
+                button(name) {
+                        drawer.closeDrawer(side)
+                        action()
+                    }
+                    .apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+            )
+        }
+        item("首页") { scroll.smoothScrollTo(0, 0) }
+        item("错误日志") { ErrorLog.show(this) }
+        item("下载历史") { showHistory() }
+        item("以图搜源") { startActivity(Intent(this, ImageSearchActivity::class.java)) }
+        item("设置与帮助") { settings() }
+        val back =
+            object : OnBackPressedCallback(false) {
+                override fun handleOnBackPressed() {
+                    drawer.closeDrawer(side)
+                }
+            }
+        onBackPressedDispatcher.addCallback(this, back)
+        drawer.addDrawerListener(
+            object : DrawerLayout.SimpleDrawerListener() {
+                override fun onDrawerOpened(drawerView: View) {
+                    back.isEnabled = true
+                }
+
+                override fun onDrawerClosed(drawerView: View) {
+                    back.isEnabled = false
+                }
+            }
+        )
+        setContentView(drawer)
         body.addView(
             row(
-                label("tualo", 20).apply { paint.isFakeBoldText = true },
+                button("☰  tualo") {
+                        androidx.core.view.WindowCompat.getInsetsController(window, scroll)
+                            .hide(WindowInsetsCompat.Type.ime())
+                        drawer.openDrawer(side)
+                    }
+                    .apply {
+                        contentDescription = "打开侧边栏"
+                        setPadding(0, 0, 0, 0)
+                        isAllCaps = false
+                        textSize = 15f
+                    },
                 button("搜图") { startActivity(Intent(this, ImageSearchActivity::class.java)) },
                 button("历史") { showHistory() },
                 button("设置") { settings() },
@@ -306,6 +376,7 @@ class MainActivity : AppCompatActivity() {
     private fun valid(): List<String>? =
         runCatching { links(input.text.toString()) }
             .getOrElse {
+                ErrorLog.add(this, "链接检查", it.message.orEmpty())
                 render(State(it.message.orEmpty()))
                 null
             }
@@ -347,6 +418,12 @@ class MainActivity : AppCompatActivity() {
                         State(data.optString("title", "解析成功"))
                     }
                 } catch (e: Exception) {
+                    ErrorLog.add(
+                        application,
+                        "解析 · ${detectPlatform(url).label}",
+                        downloadError(e.message),
+                        e,
+                    )
                     State("解析失败：${downloadError(e.message)}")
                 }
             runOnUiThread {
@@ -368,6 +445,7 @@ class MainActivity : AppCompatActivity() {
         val seconds = interval.text.toString().toIntOrNull()
         if (seconds == null || seconds !in 0..3600) {
             if (advancedPanel?.isVisible == false) advancedPanel?.isVisible = true
+            ErrorLog.add(this, "批量设置", "下载间隔应在 0 到 3600 秒之间")
             interval.error = "请输入 0 到 3600"
             return
         }
@@ -412,6 +490,7 @@ class MainActivity : AppCompatActivity() {
                 results.firstOrNull() != PackageManager.PERMISSION_GRANTED
         ) {
             pending = null
+            ErrorLog.add(this, "相册权限", "系统未授予存储权限，无法保存文件")
             render(State("此系统需要存储权限才能保存到相册"))
         } else launch()
     }
@@ -424,6 +503,7 @@ class MainActivity : AppCompatActivity() {
             parse.isEnabled = false
             ContextCompat.startForegroundService(this, task)
         } catch (e: Exception) {
+            ErrorLog.add(this, "启动下载", e.message.orEmpty(), e)
             render(State("无法启动下载：${e.message}"))
         }
     }
@@ -558,6 +638,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 .onFailure {
+                                    ErrorLog.add(this, "打开文件", "文件不存在或无法打开", it)
                                     Toast.makeText(this, "文件不存在或无法打开", Toast.LENGTH_SHORT).show()
                                 }
                         1 -> {

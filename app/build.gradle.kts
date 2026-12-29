@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.xvideodownloader"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
     }
     splits {
         abi {
@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.drawerlayout:drawerlayout:1.1.1")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     testImplementation("org.json:json:20240303")

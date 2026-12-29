@@ -84,6 +84,7 @@ class DownloadService : Service() {
                 try {
                     runQueue(urls, quality, animation, interval)
                 } catch (e: Exception) {
+                    ErrorLog.add(this, "下载队列", downloadError(e.message), e)
                     State("任务中断：${e.message}")
                 }
             android.os.Handler(mainLooper).post {
@@ -98,6 +99,7 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        ErrorLog.add(this, "下载队列", "系统前台服务超时")
         control.cancel()
         stopSelf()
     }
@@ -165,6 +167,12 @@ class DownloadService : Service() {
                     dir.deleteRecursively()
                     break
                 }
+                ErrorLog.add(
+                    this,
+                    "下载 · ${detectPlatform(url).label} · 第 ${i+1} 项",
+                    downloadError(e.message),
+                    e,
+                )
                 failed += url
                 if (firstError.isBlank()) firstError = "第 ${i+1} 项：${downloadError(e.message)}"
             }

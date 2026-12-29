@@ -1,13 +1,14 @@
 package com.example.xvideodownloader
 
+import android.app.Application
 import android.content.ContentResolver
 import android.graphics.*
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.ViewModel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -81,7 +82,7 @@ data class SearchState(
     val busy: Boolean = false,
 )
 
-class SearchModel : ViewModel() {
+class SearchModel(application: Application) : AndroidViewModel(application) {
     val state = MutableLiveData(SearchState())
     val selected = mutableSetOf(Engine.IQDB, Engine.TRACE)
     var showAll = false
@@ -130,8 +131,14 @@ class SearchModel : ViewModel() {
             val result = runCatching { prepare(resolver, uri) }.getOrNull()
             publish(id) {
                 jpeg = result?.second
-                if (result == null) SearchState(note = "无法读取，请选用 32 MB 以内的图片")
-                else SearchState(image = result.first)
+                if (result == null) {
+                    ErrorLog.add(
+                        getApplication<Application>(),
+                        "搜图 · 读取图片",
+                        "图片无法解码、无读取权限或超过 32 MB",
+                    )
+                    SearchState(note = "无法读取，请选用 32 MB 以内的图片")
+                } else SearchState(image = result.first)
             }
         }
     }
@@ -196,7 +203,15 @@ class SearchModel : ViewModel() {
                     }
                 }
             } catch (e: Exception) {
-                publish(id) { s -> s.copy(statuses = s.statuses + (engine to message(e))) }
+                publish(id) { s ->
+                    ErrorLog.add(
+                        getApplication<Application>(),
+                        "搜图 · ${engine.label}",
+                        message(e),
+                        e,
+                    )
+                    s.copy(statuses = s.statuses + (engine to message(e)))
+                }
             } finally {
                 done()
             }

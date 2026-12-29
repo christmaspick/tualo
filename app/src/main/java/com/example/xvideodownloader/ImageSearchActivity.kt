@@ -103,7 +103,10 @@ class ImageSearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        keys = runCatching { vault.read() }.getOrDefault(emptyMap())
+        keys =
+            runCatching { vault.read() }
+                .onFailure { ErrorLog.add(this, "搜图 · 密钥", "无法读取已保存的密钥", it) }
+                .getOrDefault(emptyMap())
         val list =
             ListView(this).apply {
                 setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
@@ -237,7 +240,10 @@ class ImageSearchActivity : AppCompatActivity() {
                         }
                         refreshLabels()
                     }
-                    .onFailure { toast("无法安全保存密钥，请检查设备密钥库") }
+                    .onFailure {
+                        ErrorLog.add(this, "搜图 · 密钥", "无法安全保存密钥", it)
+                        toast("无法安全保存密钥，请检查设备密钥库")
+                    }
             }
             .setNegativeButton("取消", null)
             .show()
