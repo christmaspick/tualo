@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "version": "1.8.0",
-  "commit": "2f38a08121bdde8e78deb82bf0314ecd6f0d467a",
-  "bytes": 59327098,
-  "sha256": "93e3d0351b864c18729c5252aba0de6aeafae3c78ec0a780f4b5a90fe41d8757"
+  "versionCode": 18,
+  "version": "1.8.1",
+  "commit": "f7e5d899ccbcc9af9e5a0b5a380e56d50215fd74",
+  "bytes": 59327722,
+  "sha256": "4cce8a4b94d2bd2689d10b53065aaa3ee6ff19fba06816be0d4407dd32d1226f"
 }

@@ -1,18 +1,20 @@
-# tualo 1.8.0
+# tualo 1.8.1
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.8.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/2f38a08121bdde8e78deb82bf0314ecd6f0d467a/tualo-1.8.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/2f38a08121bdde8e78deb82bf0314ecd6f0d467a.zip)
+**[下载 1.8.1 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/f7e5d899ccbcc9af9e5a0b5a380e56d50215fd74/tualo-1.8.1-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/f7e5d899ccbcc9af9e5a0b5a380e56d50215fd74.zip)
 
 主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.8.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.8.1 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
 
 ## 版本更新
+
+在「软件更新」中，点击「GitHub 项目仓库」下方的完整地址即可浏览[项目主页](https://github.com/christmaspick/tualo)。
 
 从侧边栏进入「软件更新」，点击「检查更新」。默认不联网检查。开启「每次启动时检查更新」后，每次新启动应用会检查一次，切换页面或旋转屏幕不重复检查。发现新版后会自动下载 ARM64 正式版，可能消耗移动数据。校验通过后点「安装新版」，按 Android 提示确认安装。若系统要求授权，请允许此应用安装未知应用，然后返回再点一次「安装新版」。
 

@@ -860,6 +860,32 @@ open class MainActivity : AppCompatActivity() {
         box.addView(message)
         box.addView(install)
         box.addView(checkButton)
+        val repository = getString(R.string.project_url)
+        box.addView(label("GitHub 项目仓库", 14, muted))
+        box.addView(
+            button(repository) {
+                    try {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, repository.toUri())
+                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                        )
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(
+                                android.content.ClipData.newPlainText("GitHub", repository)
+                            )
+                        Toast.makeText(this, "没有可用的浏览器，已复制仓库地址", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .apply {
+                    isAllCaps = false
+                    textSize = 14f
+                    minimumHeight = dp(48)
+                    setSingleLine(false)
+                    setTextColor(if (dark) Color.rgb(139, 193, 255) else Color.rgb(19, 83, 175))
+                    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                }
+        )
         val observer =
             androidx.lifecycle.Observer<UpdateStatus> { state ->
                 message.text = state.text
