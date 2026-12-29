@@ -11,9 +11,13 @@ internal data class MediaResult(
     val thumb: String,
     val video: Boolean,
     val providers: List<String>,
+    val tags: String = "",
 )
 
 internal enum class MediaIndex(val label: String, val video: Boolean) {
+    ENCYCLOPEDIA("萌娘百科", false),
+    CARDS("百鸽卡片库", false),
+    BILI("哔哩哔哩", true),
     BING_IMAGES("Bing", false),
     BING_VIDEO("Bing", true),
     PEXELS("Pexels", false),
@@ -30,14 +34,22 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
     fun request(query: String, key: String): SearchRequest {
         fun encode(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val q = encode(query)
+        val locale = if (hasHan(query)) "zh-cn/" else ""
         val endpoint =
             when (this) {
+                ENCYCLOPEDIA -> {
+                    require(query != "." && query != ".." && '/' !in query)
+                    "https://zh.moegirl.org.cn/$q"
+                }
+                CARDS -> "https://ygocdb.com/api/v0/?search=$q"
+                BILI ->
+                    "https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=$q"
                 BING_IMAGES,
                 BING_VIDEO -> "https://www.bing.com/${if(video)"videos" else "images"}/search?q=$q"
                 PEXELS,
                 PEXELS_VIDEO -> {
                     require(query != "." && query != ".." && '/' !in query)
-                    "https://www.pexels.com/search/${if(video)"videos/" else ""}$q/"
+                    "https://www.pexels.com/${locale}search/${if(video)"videos/" else ""}$q/"
                 }
                 FLICKR ->
                     "https://www.flickr.com/services/feeds/photos_public.gne?tags=$q&format=json&nojsoncallback=1"
@@ -58,11 +70,11 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
         return SearchRequest(endpoint)
     }
 
-    fun parse(raw: String): List<MediaResult> {
+    fun parse(raw: String, limit: Int = 12): List<MediaResult> {
         val hits = mutableListOf<MediaResult>()
-        fun add(title: String, page: String, thumb: String) {
+        fun add(title: String, page: String, thumb: String, tags: String = "") {
             val url = safeWeb(page)?.substringBefore('#') ?: return
-            if (hits.size >= 12 || hits.any { it.page == url }) return
+            if (hits.size >= limit || hits.any { it.page == url }) return
             val image = safeWeb(thumb)?.takeIf { allowedPreview(it) }.orEmpty()
             hits.add(
                 MediaResult(
@@ -71,16 +83,69 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                     image,
                     video,
                     listOf(label),
+                    tags.take(240),
                 )
             )
         }
         when (this) {
+            ENCYCLOPEDIA -> {
+                val doc = Jsoup.parse(raw)
+                val page = doc.selectFirst("link[rel=canonical]")?.attr("href").orEmpty()
+                val image = doc.selectFirst("meta[property=og:image]")?.attr("content").orEmpty()
+                val name = doc.title().substringBefore(" - 萌娘百科").trim()
+                if (
+                    name.isNotBlank() &&
+                        page.startsWith("https://zh.moegirl.org.cn/") &&
+                        image.startsWith("https://storage.moegirl.org.cn/")
+                ) {
+                    val small =
+                        doc.select("img[src]")
+                            .firstOrNull { it.attr("src").startsWith("$image!/fw/") }
+                            ?.attr("src")
+                    add(name, page, small ?: image)
+                }
+            }
+            BILI -> {
+                val root = JSONObject(raw)
+                check(root.optInt("code") == 0)
+                val list = root.optJSONObject("data")?.optJSONArray("result") ?: return hits
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val bv = item.optString("bvid")
+                    if (bv.matches(Regex("BV[a-zA-Z0-9]{10}"))) {
+                        add(
+                            Jsoup.parse(item.optString("title")).text(),
+                            "https://www.bilibili.com/video/$bv/",
+                            item.optString("pic").replaceFirst("http://", "https://"),
+                        )
+                    }
+                }
+            }
+            CARDS -> {
+                val cards = JSONObject(raw).optJSONArray("result") ?: return hits
+                for (i in 0 until cards.length()) {
+                    val card = cards.optJSONObject(i) ?: continue
+                    val id = card.optString("id")
+                    val names =
+                        listOf("sc_name", "en_name", "cn_name", "jp_name", "md_name")
+                            .map { card.optString(it).trim() }
+                            .filter { it.isNotBlank() && it != "null" }
+                            .distinct()
+                    if (names.isNotEmpty() && id.matches(Regex("[1-9][0-9]{0,9}"))) {
+                        add(
+                            names.joinToString(" · "),
+                            "https://ygocdb.com/card/$id",
+                            "https://cdn.233.momobako.com/ygoimg/ygopro/$id.webp!/format/webp/fw/400/quality/85",
+                        )
+                    }
+                }
+            }
             PEXELS,
             PEXELS_VIDEO -> {
                 val prefix = if (video) "/video/" else "/photo/"
                 for (a in Jsoup.parse(raw).select("article a[href]")) {
                     val href = a.attr("href")
-                    if (!href.startsWith(prefix)) continue
+                    if (!href.removePrefix("/zh-cn").startsWith(prefix)) continue
                     val img = a.selectFirst("img") ?: continue
                     add(
                         img.attr("alt").ifBlank {
@@ -89,7 +154,7 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                         "https://www.pexels.com$href",
                         img.attr("src"),
                     )
-                    if (hits.size >= 12) break
+                    if (hits.size >= limit) break
                 }
             }
             BING_IMAGES,
@@ -131,6 +196,7 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                                 title,
                                 item.optString("link"),
                                 item.optJSONObject("media")?.optString("m").orEmpty(),
+                                item.optString("tags"),
                             )
                         else -> {
                             val id = item.optString("identifier")
@@ -154,7 +220,7 @@ internal fun mergeMedia(groups: Map<MediaIndex, List<MediaResult>>): List<MediaR
     val ordered = MediaIndex.entries.mapNotNull { groups[it] }
     for (i in 0 until (ordered.maxOfOrNull { it.size } ?: 0)) for (group in ordered) {
         val hit = group.getOrNull(i) ?: continue
-        val key = hit.video to hit.page.trimEnd('/')
+        val key = hit.video to hit.page.substringBefore("#").trimEnd('/')
         val old = byPage[key]
         byPage[key] =
             old?.copy(

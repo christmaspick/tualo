@@ -187,7 +187,7 @@ class SearchModel(application: Application) : AndroidViewModel(application) {
                     thumbs.execute {
                         try {
                             val bitmap = decode(http.fetch(SearchRequest(hit.thumb), true), 224)
-                            val score = visualScore(original, sample(bitmap), 32)
+                            val score = visualEvidence(original, sample(bitmap), 32)
                             publish(id) { s ->
                                 s.copy(
                                     previews = s.previews + (hit.thumb to bitmap),

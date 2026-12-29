@@ -27,14 +27,18 @@ data class Hit(
         get() = percent ?: local ?: -1
 
     val strong
-        get() =
-            exact ||
-                score >=
-                    when (engine) {
-                        Engine.TRACE -> 90
-                        Engine.IQDB -> 80
-                        else -> 85
-                    }
+        get(): Boolean {
+            if (exact) return true
+            if (local != null && local < 60) return false
+            if (local != null && local >= 94) return true
+            val threshold =
+                when (engine) {
+                    Engine.TRACE -> 96
+                    Engine.IQDB -> 90
+                    else -> 92
+                }
+            return percent != null && percent >= threshold && (local == null || local >= 75)
+        }
 }
 
 data class Match(val hit: Hit, val engines: List<Engine>)
@@ -70,22 +74,62 @@ fun rankHits(hits: List<Hit>): List<Match> {
         }
 }
 
-// Compare fixed-size RGB samples as well as horizontal/vertical edges. A preview
-// may be cropped or recompressed, so even a perfect thumbnail is not an exact claim.
+// Compare full-frame luminance structure and small neighborhoods separately.
+// Color distance alone can make unrelated images on white backgrounds look alike.
 fun visualScore(a: IntArray, b: IntArray, side: Int): Int {
     require(side > 1 && a.size == side * side && b.size == a.size)
+    fun y(c: Int) = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10.0
     var colors = 0.0
-    var edges = 0.0
-    fun y(c: Int) = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
-    for (i in a.indices) {
-        for (s in 0..16 step 8) colors += abs((a[i] shr s and 255) - (b[i] shr s and 255))
-        val delta = y(a[i]) - y(b[i])
-        if (i % side > 0) edges += abs(delta - y(a[i - 1]) + y(b[i - 1]))
-        if (i >= side) edges += abs(delta - y(a[i - side]) + y(b[i - side]))
+    for (i in a.indices) for (s in 0..16 step 8) colors +=
+        abs((a[i] shr s and 255) - (b[i] shr s and 255))
+    fun structure(block: Int): Double {
+        var sum = 0.0
+        for (top in 0 until side step block) for (left in 0 until side step block) {
+            var x = 0.0
+            var z = 0.0
+            var xx = 0.0
+            var zz = 0.0
+            var xz = 0.0
+            var n = 0
+            for (r in top until minOf(top + block, side)) for (c in
+                left until minOf(left + block, side)) {
+                val u = y(a[r * side + c])
+                val v = y(b[r * side + c])
+                x += u
+                z += v
+                xx += u * u
+                zz += v * v
+                xz += u * v
+                n++
+            }
+            val stabilizer = 58.52 * n
+            val contrast =
+                (2 * (xz - x * z / n) + stabilizer) / (xx + zz - (x * x + z * z) / n + stabilizer)
+            val light = (2 * x * z + 1024.0 * n * n) / (x * x + z * z + 1024.0 * n * n)
+            sum += n * contrast.coerceIn(0.0, 1.0) * light
+        }
+        return sum / a.size
     }
-    return (100 - colors / (3 * a.size) * 0.92 - edges / (2 * side * (side - 1)) * 0.55)
-        .roundToInt()
-        .coerceIn(0, 99)
+    val color = (1 - colors / (3 * a.size * 90.0)).coerceAtLeast(0.0)
+    return (color * (55 * structure(side) + 45 * structure(8))).roundToInt().coerceIn(0, 99)
+}
+
+internal fun visualEvidence(a: IntArray, b: IntArray, side: Int): Int {
+    fun detail(pixels: IntArray): Boolean {
+        for (shift in 0..16 step 8) {
+            var total = 0.0
+            var squares = 0.0
+            for (pixel in pixels) {
+                val v = pixel shr shift and 255
+                total += v
+                squares += v * v
+            }
+            if (squares / pixels.size - (total / pixels.size) * (total / pixels.size) > 64)
+                return true
+        }
+        return false
+    }
+    return if (detail(a) && detail(b)) visualScore(a, b, side) else 0
 }
 
 private fun JSONObject.rows(name: String): List<JSONObject> {

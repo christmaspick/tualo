@@ -256,12 +256,23 @@ internal class SearchPane(private val host: AppCompatActivity) {
             }
         )
         header.addView(
-            label("关键词将发送给 Bing、Pexels、Flickr 和 Internet Archive。点结果打开来源，长按复制网址。", 12, sub)
+            label(
+                "仅显示标题或标签匹配全部关键词的结果。搜索来源包括哔哩哔哩、萌娘百科、百鸽、Bing、Pexels、Flickr 和 Internet Archive。点结果打开来源，长按复制网址。",
+                12,
+                sub,
+            )
         )
         google.isVisible = !keys["SerpApi"].isNullOrBlank()
         header.addView(google)
         val status = label("", 13, sub)
         header.addView(status)
+        val expand =
+            action("显示扩展结果") {
+                words.expanded = !words.expanded
+                adapter.filter(words.state.value!!)
+            }
+        adapter.expand = expand
+        header.addView(expand)
         val filters =
             listOf("全部", "图片", "视频").mapIndexed { i, title ->
                 action(title) {
@@ -299,16 +310,20 @@ internal class SearchPane(private val host: AppCompatActivity) {
     private inner class MediaRows : BaseAdapter() {
         var rows = listOf<MediaResult>()
         var buttons = listOf<MaterialButton>()
+        lateinit var expand: MaterialButton
 
         fun filter(state: MediaSearchState) {
-            val videos = state.rows.count { it.video }
-            val counts = listOf(state.rows.size, state.rows.size - videos, videos)
+            expand.isVisible = state.more.isNotEmpty()
+            expand.text = if (words.expanded) "收起扩展结果" else "显示标签和档案馆扩展结果（${state.more.size}）"
+            val visible = if (words.expanded) state.rows + state.more else state.rows
+            val videos = visible.count { it.video }
+            val counts = listOf(visible.size, visible.size - videos, videos)
             buttons.forEachIndexed { i, b ->
                 b.text = listOf("全部", "图片", "视频")[i] + " " + counts[i]
                 b.setBackgroundColor(if (i == words.filter) blue else panel)
                 b.setTextColor(if (i == words.filter) panel else blue)
             }
-            rows = state.rows.filter { words.filter == 0 || it.video == (words.filter == 2) }
+            rows = visible.filter { words.filter == 0 || it.video == (words.filter == 2) }
             notifyDataSetChanged()
         }
 
@@ -485,20 +500,28 @@ internal class SearchPane(private val host: AppCompatActivity) {
         }
         if (s.statuses.isEmpty()) refreshLabels()
         val sorted = rankHits(s.hits)
-        val strong = sorted.filter { it.hit.strong }
+        val strong =
+            sorted.filter {
+                it.hit.strong &&
+                    (!s.busy ||
+                        it.hit.exact ||
+                        it.hit.local != null ||
+                        !allowedPreview(it.hit.thumb))
+            }
         val hidden = sorted.size - strong.size
         note.text = s.note.ifBlank { if (s.busy) "正在搜索并比对缩略图…" else "" }
         note.isVisible = note.text.isNotBlank()
         summary.isVisible = s.statuses.isNotEmpty()
         summary.text =
             when {
-                s.busy && sorted.isEmpty() -> ""
+                s.busy -> "正在核对缩略图 · 已匹配 ${strong.size} 条"
                 sorted.isEmpty() -> "暂无可用来源，请查看各引擎状态"
-                else -> "同图或高相似 ${strong.size} 条 · 共 ${sorted.size} 个来源"
+                strong.isEmpty() -> "未找到可信的同图或高相似结果。普通照片可尝试启用 Google Lens 或 Bing。"
+                else -> "同图或高相似 ${strong.size} 条"
             }
-        other.isVisible = hidden > 0
-        other.text = if (model.showAll) "仅显示同图和高相似" else "显示其他候选（$hidden）"
-        results.items = if (model.showAll) sorted else strong
+        other.isVisible = !s.busy && hidden > 0
+        other.text = if (model.showAll) "仅显示同图和高相似" else "展开低置信度候选（$hidden）"
+        results.items = if (model.showAll) strong + sorted.filterNot { it in strong } else strong
         results.state = s
         results.notifyDataSetChanged()
     }
@@ -535,6 +558,8 @@ internal class SearchPane(private val host: AppCompatActivity) {
             val score =
                 when {
                     hit.exact -> "引擎标记同图"
+                    !hit.strong -> "未确认匹配"
+                    hit.local != null && hit.local >= 94 -> "缩略图高度相似"
                     hit.percent != null -> "引擎相似度 ${hit.percent}%"
                     hit.local != null -> "缩略图估算 ${hit.local}%"
                     else -> "相似度未知"

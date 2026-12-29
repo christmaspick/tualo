@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 
 internal data class MediaSearchState(
     val rows: List<MediaResult> = emptyList(),
+    val more: List<MediaResult> = emptyList(),
     val images: Map<String, Bitmap> = emptyMap(),
     val status: String = "",
     val busy: Boolean = false,
@@ -19,6 +20,15 @@ internal class KeywordModel : ViewModel() {
     val state = MutableLiveData(MediaSearchState())
     var useText = false
     var query = ""
+        set(value) {
+            if (value.trim() != field.trim() && state.value!!.status.isNotEmpty()) {
+                stop()
+                state.value = MediaSearchState()
+            }
+            field = value
+        }
+
+    var expanded = false
     var filter = 0
     var google = false
     private val main = Handler(Looper.getMainLooper())
@@ -44,33 +54,52 @@ internal class KeywordModel : ViewModel() {
         val id = generation
         val http = SearchHttp()
         session = http
-        val sources = MediaIndex.entries.filter { !it.google || (google && key.isNotBlank()) }
+        expanded = false
+        val ranker = KeywordRanker(term)
+        val sources =
+            MediaIndex.entries.filter {
+                when (it) {
+                    MediaIndex.ENCYCLOPEDIA -> hasHan(term) && term.length <= 40 && '/' !in term
+                    MediaIndex.CARDS -> term.length in 2..60
+                    else -> !it.google || (google && key.isNotBlank())
+                }
+            }
         val results = mutableMapOf<MediaIndex, List<MediaResult>>()
         val failed = mutableListOf<String>()
-        val empty = mutableListOf<String>()
+
         val loaded = mutableSetOf<String>()
         state.value = MediaSearchState(status = "正在搜索「$term」…", busy = true)
         for (source in sources) workers.execute {
             if (id != generation) return@execute
             val batch = runCatching {
-                source.parse(String(http.fetch(source.request(term, key)), Charsets.UTF_8))
+                val raw =
+                    try {
+                        http.fetch(source.request(term, key))
+                    } catch (e: IllegalStateException) {
+                        if (source == MediaIndex.ENCYCLOPEDIA && e.message?.contains("404") == true)
+                            return@runCatching emptyList()
+                        throw e
+                    }
+                source.parse(String(raw, Charsets.UTF_8), 36)
             }
             main.post {
                 if (id != generation) return@post
                 val name = source.label + if (source.video) "视频" else "图片"
                 if (batch.isFailure) failed.add(name)
-                else if (batch.getOrNull().isNullOrEmpty()) empty.add(name)
+
                 results[source] = batch.getOrDefault(emptyList())
-                val rows = mergeMedia(results)
+                val (rows, more) = ranker.rank(results).partition(ranker::primary)
                 val busy = results.size < sources.size
                 val status =
                     if (busy) "正在搜索 · ${results.size}/${sources.size}"
                     else
-                        (if (rows.isEmpty()) "暂无结果，请尝试其他关键词" else "「$term」共 ${rows.size} 条结果") +
-                            (if (empty.isEmpty()) "" else "\n未返回结果：${empty.joinToString("、")}") +
+                        (if (rows.isEmpty() && more.isNotEmpty()) "仅找到扩展结果"
+                        else if (rows.isEmpty()) "没有匹配全部关键词的结果，请试试更短的关键词"
+                        else "「$term」匹配 ${rows.size} 条") +
                             (if (failed.isEmpty()) "" else "\n未能访问：${failed.joinToString("、")}")
-                state.value = state.value!!.copy(rows = rows, status = status, busy = busy)
-                for (hit in rows) if (hit.thumb.isNotEmpty() && loaded.add(hit.thumb))
+                state.value =
+                    state.value!!.copy(rows = rows, more = more, status = status, busy = busy)
+                for (hit in rows + more) if (hit.thumb.isNotEmpty() && loaded.add(hit.thumb))
                     preview(id, http, hit.thumb)
             }
         }

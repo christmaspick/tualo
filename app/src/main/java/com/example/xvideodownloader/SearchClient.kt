@@ -53,6 +53,9 @@ fun allowedPreview(raw: String): Boolean {
             "images.pexels.com",
             "staticflickr.com",
             "archive.org",
+            "hdslb.com",
+            "storage.moegirl.org.cn",
+            "cdn.233.momobako.com",
         )
         .any { host == it || host.endsWith(".$it") }
 }
