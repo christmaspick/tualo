@@ -173,7 +173,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(scroll)
         body.addView(
             row(
-                label("tualo", 24).apply { paint.isFakeBoldText = true },
+                label("tualo", 20).apply { paint.isFakeBoldText = true },
+                button("搜图") { startActivity(Intent(this, ImageSearchActivity::class.java)) },
                 button("历史") { showHistory() },
                 button("设置") { settings() },
             )

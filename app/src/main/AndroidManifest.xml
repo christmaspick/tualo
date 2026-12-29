@@ -12,6 +12,7 @@
         android:roundIcon="@drawable/download"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <activity android:name=".ImageSearchActivity" android:exported="false" android:label="以图搜源" />
         <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

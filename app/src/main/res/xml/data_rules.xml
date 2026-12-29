@@ -1,8 +1,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="download_history.xml" />
+        <exclude domain="sharedpref" path="image_search.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="download_history.xml" />
+        <exclude domain="sharedpref" path="image_search.xml" />
     </device-transfer>
 </data-extraction-rules>
