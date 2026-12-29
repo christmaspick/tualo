@@ -10,7 +10,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-data class SearchRequest(val url: String, val type: String? = null, val body: ByteArray? = null)
+data class SearchRequest(
+    val url: String,
+    val type: String? = null,
+    val body: ByteArray? = null,
+    val headers: Map<String, String> = emptyMap(),
+)
 
 fun multipart(
     url: String,
@@ -42,6 +47,25 @@ fun multipart(
 fun allowedPreview(raw: String): Boolean {
     val host = URI(safeWeb(raw) ?: return false).host.lowercase()
     return listOf(
+            "qhimgs1.com",
+            "qhimgs0.com",
+            "qhimgs.com",
+            "qhimg.com",
+            "dmcdn.net",
+            "upload.wikimedia.org",
+            "thumb.wikimedia.org",
+            "images-assets.nasa.gov",
+            "static.inaturalist.org",
+            "inaturalist-open-data.s3.amazonaws.com",
+            "cdn.donmai.us",
+            "avatars.mds.yandex.net",
+            "pixabay.com",
+            "ytimg.com",
+            "imgs.search.brave.com",
+            "giphy.com",
+            "vimeocdn.com",
+            "pbs.twimg.com",
+            "videos.pexels.com",
             "iqdb.org",
             "saucenao.com",
             "trace.moe",
@@ -81,8 +105,9 @@ class SearchHttp {
             conn.useCaches = false
             conn.setRequestProperty(
                 "User-Agent",
-                "tualo/1.9 (https://github.com/christmaspick/tualo)",
+                "tualo/1.10 (https://github.com/christmaspick/tualo)",
             )
+            request.headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
             request.body?.let {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", request.type!!)
@@ -152,6 +177,19 @@ class SearchClient(
                         else "bing_reverse_image"
                     SearchRequest(
                         "https://serpapi.com/search.json?engine=$service&image_id=${encode(upload.getOrThrow())}&api_key=${encode(key("SerpApi"))}"
+                    )
+                }
+                Engine.VISION -> {
+                    val apiKey = key("Vision")
+                    val content =
+                        android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP)
+                    val json =
+                        """{"requests":[{"image":{"content":"$content"},"features":[{"type":"WEB_DETECTION","maxResults":24}]}]}"""
+                    SearchRequest(
+                        "https://vision.googleapis.com/v1/images:annotate",
+                        "application/json",
+                        json.toByteArray(),
+                        mapOf("X-Goog-Api-Key" to apiKey),
                     )
                 }
                 Engine.IQDB ->

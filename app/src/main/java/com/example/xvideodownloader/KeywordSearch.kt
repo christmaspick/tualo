@@ -14,7 +14,7 @@ internal data class MediaResult(
     val tags: String = "",
 )
 
-internal enum class MediaIndex(val label: String, val video: Boolean) {
+internal enum class MediaIndex(val label: String, val video: Boolean, val feed: Feed? = null) {
     ENCYCLOPEDIA("萌娘百科", false),
     CARDS("百鸽卡片库", false),
     BILI("哔哩哔哩", true),
@@ -25,13 +25,51 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
     FLICKR("Flickr", false),
     ARCHIVE("Internet Archive", false),
     ARCHIVE_VIDEO("Internet Archive", true),
+    SO("360", false, Feed.SO),
+    DM_VIDEO("Dailymotion", true, Feed.DM),
+    WIKI("维基共享资源", false, Feed.WIKI),
+    WIKI_VIDEO("维基共享资源", true, Feed.WIKI),
+    NASA("NASA", false, Feed.NASA),
+    NASA_VIDEO("NASA", true, Feed.NASA),
+    NATURE("iNaturalist", false, Feed.NATURE),
+    DAN("Danbooru · 普通级", false, Feed.DAN),
+    YANDEX("Yandex", false, Feed.YANDEX),
+    PIXIV("Google · Pixiv", false, Feed.PIXIV),
+    PINS("Google · Pinterest", false, Feed.PINS),
+    FLICKR_API("Flickr API", false, Feed.FLICKR),
+    PIXABAY("Pixabay", false, Feed.PIXABAY),
+    PIXABAY_VIDEO("Pixabay", true, Feed.PIXABAY),
+    PEXELS_API("Pexels API", false, Feed.PEXELS),
+    PEXELS_API_VIDEO("Pexels API", true, Feed.PEXELS),
+    YOUTUBE_VIDEO("YouTube", true, Feed.YOUTUBE),
+    BRAVE("Brave", false, Feed.BRAVE),
+    BRAVE_VIDEO("Brave", true, Feed.BRAVE),
+    GIPHY("GIPHY", false, Feed.GIPHY),
+    VIMEO_VIDEO("Vimeo", true, Feed.VIMEO),
+    X("X 近期帖子", false, Feed.X),
+    X_VIDEO("X 近期帖子", true, Feed.X),
     GOOGLE("Google", false),
     GOOGLE_VIDEO("Google", true);
 
     val google
         get() = this == GOOGLE || this == GOOGLE_VIDEO
 
+    val credential: String?
+        get() = if (google) "SerpApi" else feed?.auth
+
+    val setting
+        get() = "use.$name"
+
+    val defaultOn
+        get() = credential == null && feed != Feed.DAN
+
+    fun enabled(config: Map<String, String>): Boolean {
+        val checked = config[setting]?.let { it == "1" } ?: defaultOn
+        return checked && (credential == null || !config[credential].isNullOrBlank())
+    }
+
     fun request(query: String, key: String): SearchRequest {
+        if (feed != null) return feed.request(query, key, video)
         fun encode(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val q = encode(query)
         val locale = if (hasHan(query)) "zh-cn/" else ""
@@ -49,7 +87,7 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                 PEXELS,
                 PEXELS_VIDEO -> {
                     require(query != "." && query != ".." && '/' !in query)
-                    "https://www.pexels.com/${locale}search/${if(video)"videos/" else ""}$q/"
+                    "https://www.pexels.com/${locale}search/${if(video)"videos/" else ""}?q=$q"
                 }
                 FLICKR ->
                     "https://www.flickr.com/services/feeds/photos_public.gne?tags=$q&format=json&nojsoncallback=1"
@@ -59,13 +97,14 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                     require(phrase.isNotBlank())
                     val search =
                         encode("\"$phrase\" AND mediatype:${if(video)"movies" else "image"}")
-                    "https://archive.org/advancedsearch.php?q=$search&fl%5B%5D=identifier&fl%5B%5D=title&rows=12&output=json"
+                    "https://archive.org/advancedsearch.php?q=$search&fl%5B%5D=identifier&fl%5B%5D=title&rows=24&output=json"
                 }
                 GOOGLE,
                 GOOGLE_VIDEO -> {
                     require(key.isNotBlank())
                     "https://serpapi.com/search.json?engine=${if(video)"google_videos" else "google_images"}&q=$q&api_key=${encode(key)}"
                 }
+                else -> error("Missing provider")
             }
         return SearchRequest(endpoint)
     }
@@ -86,6 +125,10 @@ internal enum class MediaIndex(val label: String, val video: Boolean) {
                     tags.take(240),
                 )
             )
+        }
+        if (feed != null) {
+            feed.read(raw, video, ::add)
+            return hits
         }
         when (this) {
             ENCYCLOPEDIA -> {

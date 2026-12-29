@@ -124,7 +124,7 @@ internal class SearchPane(private val host: AppCompatActivity) {
                     gravity = Gravity.CENTER
                     setTypeface(null, Typeface.BOLD)
                 },
-                action("设置密钥") { configure() },
+                action("引擎设置") { configure() },
             )
         )
         header.addView(preview, LinearLayout.LayoutParams(-1, dp(166)))
@@ -158,14 +158,6 @@ internal class SearchPane(private val host: AppCompatActivity) {
     }
 
     private val words by lazy { ViewModelProvider(host)[KeywordModel::class.java] }
-    private val google by lazy {
-        CheckBox(host).apply {
-            text = "同时搜索 Google 图片和视频（使用 2 次 SerpApi 请求）"
-            isChecked = words.google
-            setTextColor(ink)
-            setOnCheckedChangeListener { _, on -> words.google = on }
-        }
-    }
 
     private fun combined(reverse: ListView): View {
         val textList = keywordList()
@@ -238,7 +230,7 @@ internal class SearchPane(private val host: AppCompatActivity) {
                     androidx.core.view.WindowCompat.getInsetsController(host.window, field)
                         .hide(WindowInsetsCompat.Type.ime())
                     words.filter = 0
-                    words.search(keys["SerpApi"].orEmpty())
+                    words.search(keys)
                 }
             }
         field.setOnEditorActionListener { _, action, _ ->
@@ -255,15 +247,16 @@ internal class SearchPane(private val host: AppCompatActivity) {
                 addView(submit, LinearLayout.LayoutParams(dp(80), dp(54)))
             }
         )
+        header.addView(label("仅显示标题或标签匹配全部关键词的结果。关键词将发送至已启用的服务。点结果打开来源，长按复制网址。", 12, sub))
         header.addView(
-            label(
-                "仅显示标题或标签匹配全部关键词的结果。搜索来源包括哔哩哔哩、萌娘百科、百鸽、Bing、Pexels、Flickr 和 Internet Archive。点结果打开来源，长按复制网址。",
-                12,
-                sub,
+            line(
+                action("引擎设置") { configure() },
+                action("更多站点") {
+                    val term = words.query.trim()
+                    if (term.isBlank()) field.error = "请先输入关键词" else externalSearch(term)
+                },
             )
         )
-        google.isVisible = !keys["SerpApi"].isNullOrBlank()
-        header.addView(google)
         val status = label("", 13, sub)
         header.addView(status)
         val expand =
@@ -299,7 +292,7 @@ internal class SearchPane(private val host: AppCompatActivity) {
         }
         words.state.observe(host) { s ->
             submit.text = if (s.busy) "停止" else "搜索"
-            google.isEnabled = !s.busy
+
             status.text = s.status
             status.isVisible = s.status.isNotEmpty()
             adapter.filter(s)
@@ -406,60 +399,125 @@ internal class SearchPane(private val host: AppCompatActivity) {
 
     private fun toast(text: String) = Toast.makeText(host, text, Toast.LENGTH_LONG).show()
 
+    private fun externalSearch(term: String) {
+        val q = encodedTerm(term)
+        val sites =
+            linkedMapOf(
+                "百度图片" to "https://image.baidu.com/search/index?tn=baiduimage&word=$q",
+                "搜狗图片" to "https://pic.sogou.com/pics?query=$q",
+                "Google 图片" to "https://www.google.com/search?tbm=isch&q=$q",
+                "Pinterest" to "https://www.pinterest.com/search/pins/?q=$q",
+                "X" to "https://x.com/search?f=media&q=$q",
+                "抖音" to "https://www.douyin.com/search/$q",
+                "TikTok" to "https://www.tiktok.com/search?q=$q",
+                "Reddit" to "https://www.reddit.com/search/?q=$q",
+                "YouTube" to "https://www.youtube.com/results?search_query=$q",
+            )
+        if (q != "." && q != "..") sites["Pixiv"] = "https://www.pixiv.net/tags/$q/artworks"
+        AlertDialog.Builder(host)
+            .setTitle("外部搜索 · 结果不合并")
+            .setItems(sites.keys.toTypedArray()) { _, i -> open(sites.values.elementAt(i)) }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
     private fun configure() {
-        val content =
-            LinearLayout(host).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), 0, dp(20), 0)
-            }
+        fun column() = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+        val content = column().apply { setPadding(dp(20), 0, dp(20), 0) }
         content.addView(
-            label("Google Lens 和 Bing 共用 SerpApi。每个引擎单独消耗额度，服务可能收费。密钥加密保存在本机，清空输入并保存可删除。", 14, sub)
+            label("点服务名展开。每个勾选的关键词接口会单独请求，可能扣费。以图搜图需在搜图页另行勾选并确认上传。密钥仅在本机加密保存，清空后保存即可删除。", 13, sub)
         )
-        val fields =
-            listOf("SerpApi", "SauceNAO").associateWith { name ->
-                content.addView(label(name, 15))
+        val switches = mutableMapOf<MediaIndex, CheckBox>()
+        val fields = mutableMapOf<String, EditText>()
+        fun section(id: String?) {
+            val group = column()
+            group.isVisible = false
+            val name =
+                when (id) {
+                    null -> "免密钥 · 关键词"
+                    "SerpApi" -> "SerpApi · Google / Yandex / Lens / Bing"
+                    "Vision" -> "Google Cloud Vision · 以图搜图"
+                    "SauceNAO" -> "SauceNAO · 以图搜图"
+                    else -> id
+                }
+            val subtitle = if (id != null && !keys[id].isNullOrBlank()) "  ✓ 已配置" else ""
+            val title =
+                label("▸  $name$subtitle", 15, blue).apply {
+                    setPadding(0, dp(14), 0, dp(14))
+                    setOnClickListener {
+                        group.isVisible = !group.isVisible
+                        text = (if (group.isVisible) "▾  " else "▸  ") + name + subtitle
+                    }
+                }
+            content.addView(title)
+            content.addView(group)
+            if (id != null) {
                 val field =
                     EditText(host).apply {
                         inputType =
                             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                         isSaveEnabled = false
-                        hint = "API Key"
+                        hint = if (id == "X" || id == "Vimeo") "Bearer Token（仅填令牌）" else "API Key"
                         setSingleLine(true)
-                        setText(keys[name].orEmpty())
+                        setText(keys[id].orEmpty())
                     }
-                content.addView(field)
-                content.addView(
-                    action("前往 $name 获取密钥") {
-                        open(
-                            if (name == "SerpApi") "https://serpapi.com/manage-api-key"
-                            else "https://saucenao.com/user.php?page=search-api"
-                        )
-                    }
-                )
-                field
+                fields[id] = field
+                group.addView(field)
+                group.addView(action("获取密钥或查看授权说明") { open(credentialLinks.getValue(id)) })
+                if (id == "X") group.addView(label("需 Recent Search 权限。此令牌与下载登录分开保存。", 12, sub))
             }
-        AlertDialog.Builder(host)
-            .setTitle("搜索服务密钥")
-            .setView(ScrollView(host).apply { addView(content) })
-            .setPositiveButton("保存") { _, _ ->
-                val updated = fields.mapValues { it.value.text.toString().trim() }
-                runCatching { vault.save(updated) }
-                    .onSuccess {
-                        keys = updated
-                        google.isVisible = !keys["SerpApi"].isNullOrBlank()
-                        engines.forEach { (e, b) ->
-                            if (e.credential != null)
-                                b.isChecked = !keys[e.credential].isNullOrBlank()
-                        }
-                        refreshLabels()
+            for (source in MediaIndex.entries.filter { it.credential == id }) {
+                val box =
+                    CheckBox(host).apply {
+                        text = source.label + if (source.video) " · 视频" else " · 图片"
+                        setTextColor(ink)
+                        isChecked = source.enabled(keys)
                     }
-                    .onFailure {
-                        ErrorLog.add(host, "搜图 · 密钥", "无法安全保存密钥", it)
-                        toast("无法安全保存密钥，请检查设备密钥库")
-                    }
+                switches[source] = box
+                group.addView(box)
             }
-            .setNegativeButton("取消", null)
-            .show()
+        }
+        section(null)
+        credentialLinks.keys.forEach { section(it) }
+        val dialog =
+            AlertDialog.Builder(host)
+                .setTitle("搜索引擎与授权")
+                .setView(ScrollView(host).apply { addView(content) })
+                .setPositiveButton("保存", null)
+                .setNegativeButton("取消", null)
+                .create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val updated = fields.mapValues { it.value.text.toString().trim() }.toMutableMap()
+            for ((name, value) in updated) {
+                if (value.any { it.code !in 33..126 }) {
+                    toast("请检查 $name 密钥，不能包含空格或换行")
+                    return@setOnClickListener
+                }
+            }
+            val missing = mutableSetOf<String>()
+            for ((source, box) in switches) {
+                val key = source.credential
+                if (box.isChecked && key != null && updated[key].isNullOrBlank()) missing.add(key)
+                updated[source.setting] = if (box.isChecked && key !in missing) "1" else "0"
+            }
+            runCatching { vault.save(updated) }
+                .onSuccess {
+                    keys = updated
+                    engines.forEach { (e, b) ->
+                        if (e.credential != null && keys[e.credential].isNullOrBlank())
+                            b.isChecked = false
+                    }
+                    refreshLabels()
+                    dialog.dismiss()
+                    toast(
+                        if (missing.isEmpty()) "已保存，下次搜索生效"
+                        else "已保存，缺少密钥的接口已关闭：" + missing.joinToString("、")
+                    )
+                }
+                .onFailure { toast("无法安全保存，请检查设备密钥库") }
+        }
     }
 
     private fun confirm() {
@@ -479,7 +537,7 @@ internal class SearchPane(private val host: AppCompatActivity) {
         val names = selected.joinToString("、") { it.label }
         AlertDialog.Builder(host)
             .setTitle("上传并搜索？")
-            .setMessage("将向 $names 提交图片的 JPEG 副本。仅选择可分享的图片，第三方将按各自政策处理图片及网络信息。$fee")
+            .setMessage("将向 $names 提交图片的 JPEG 副本。仅选择可分享的图片，第三方将按各自政策处理图片及网络信息。授权服务可能扣费。$fee")
             .setPositiveButton("确认搜索") { _, _ -> model.search(keys) }
             .setNegativeButton("取消", null)
             .show()

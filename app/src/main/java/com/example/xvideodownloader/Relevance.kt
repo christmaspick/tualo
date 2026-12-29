@@ -60,7 +60,7 @@ internal class KeywordRanker(query: String) {
                         .map { it to score(it) }
                         .filter { it.second > 0 }
                         .sortedByDescending { it.second }
-                        .take(12)
+                        .take(24)
                         .map { it.first }
                 }
         val ranked =

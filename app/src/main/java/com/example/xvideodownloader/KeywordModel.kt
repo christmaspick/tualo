@@ -30,9 +30,9 @@ internal class KeywordModel : ViewModel() {
 
     var expanded = false
     var filter = 0
-    var google = false
+
     private val main = Handler(Looper.getMainLooper())
-    private val workers = Executors.newFixedThreadPool(4)
+    private val workers = Executors.newFixedThreadPool(6)
     private val previews = Executors.newFixedThreadPool(3)
     private var session = SearchHttp()
     @Volatile private var generation = 0
@@ -47,7 +47,7 @@ internal class KeywordModel : ViewModel() {
         state.value = state.value!!.copy(busy = false, status = "搜索已停止，已保留返回的结果")
     }
 
-    fun search(key: String) {
+    fun search(settings: Map<String, String>) {
         val term = query.trim()
         if (term.isBlank()) return
         stop()
@@ -58,12 +58,17 @@ internal class KeywordModel : ViewModel() {
         val ranker = KeywordRanker(term)
         val sources =
             MediaIndex.entries.filter {
-                when (it) {
-                    MediaIndex.ENCYCLOPEDIA -> hasHan(term) && term.length <= 40 && '/' !in term
-                    MediaIndex.CARDS -> term.length in 2..60
-                    else -> !it.google || (google && key.isNotBlank())
-                }
+                it.enabled(settings) &&
+                    when (it) {
+                        MediaIndex.ENCYCLOPEDIA -> hasHan(term) && term.length <= 40 && '/' !in term
+                        MediaIndex.CARDS -> term.length in 2..60
+                        else -> true
+                    }
             }
+        if (sources.isEmpty()) {
+            state.value = MediaSearchState(status = "没有适用的引擎，请打开引擎设置")
+            return
+        }
         val results = mutableMapOf<MediaIndex, List<MediaResult>>()
         val failed = mutableListOf<String>()
 
@@ -74,7 +79,7 @@ internal class KeywordModel : ViewModel() {
             val batch = runCatching {
                 val raw =
                     try {
-                        http.fetch(source.request(term, key))
+                        http.fetch(source.request(term, settings[source.credential].orEmpty()))
                     } catch (e: IllegalStateException) {
                         if (source == MediaIndex.ENCYCLOPEDIA && e.message?.contains("404") == true)
                             return@runCatching emptyList()
@@ -85,7 +90,15 @@ internal class KeywordModel : ViewModel() {
             main.post {
                 if (id != generation) return@post
                 val name = source.label + if (source.video) "视频" else "图片"
-                if (batch.isFailure) failed.add(name)
+                batch.exceptionOrNull()?.let { e ->
+                    val reason =
+                        when (e.message) {
+                            "访问被拒绝，请检查授权或密钥" -> "（授权受限）"
+                            "已限流或额度用尽" -> "（限流或额度用尽）"
+                            else -> if (e is java.net.SocketTimeoutException) "（超时）" else ""
+                        }
+                    failed.add(name + reason)
+                }
 
                 results[source] = batch.getOrDefault(emptyList())
                 val (rows, more) = ranker.rank(results).partition(ranker::primary)
@@ -117,7 +130,7 @@ internal class KeywordModel : ViewModel() {
                         require(size in 1..12000)
                         options.inJustDecodeBounds = false
                         options.inSampleSize = 1
-                        while (size / options.inSampleSize > 240) options.inSampleSize *= 2
+                        while (size / options.inSampleSize > 160) options.inSampleSize *= 2
                         BitmapFactory.decodeByteArray(data, 0, data.size, options)
                     }
                     .getOrNull() ?: return@execute

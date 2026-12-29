@@ -1,15 +1,15 @@
-# tualo 1.9.1
+# tualo 1.10.0
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.9.1 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/3d20979da4375caccb2eb776c22f17f4c94aba7d/tualo-1.9.1-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/3d20979da4375caccb2eb776c22f17f4c94aba7d.zip)
+**[下载 1.10.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/7c21b4975b15a9c4e33f4a3813d3987cc3fd5c9f/tualo-1.10.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/7c21b4975b15a9c4e33f4a3813d3987cc3fd5c9f.zip)
 
 主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.9.1 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.10.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
 
 ## 版本更新
@@ -47,18 +47,29 @@ Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloa
 
 ### 关键词搜索
 
-输入关键词，点击「搜索」或键盘上的搜索键。关键词会发送给 Bing、Pexels、Flickr、Internet Archive 和哔哩哔哩。中文查询还会尝试萌娘百科，2 至 60 个字符的查询会检索百鸽卡片库。只有命中完整卡名或别名时才会列出卡片。部分服务对访问地区和频率有限制。
+输入关键词，点击「搜索」或键盘上的搜索键。默认来源包括 Bing、Pexels、Flickr、Internet Archive、哔哩哔哩、360 图片、维基共享资源、Dailymotion、NASA 和 iNaturalist。「引擎设置 → 免密钥」可逐项关闭，也可以选择开启 Danbooru 普通级图片。中文查询还会尝试萌娘百科，2 至 60 个字符的查询会检索百鸽卡片库。只有命中完整卡名或别名时才会列出卡片。部分服务对访问地区和频率有限制。
 
-默认要求标题匹配全部关键词，优先完整名称、短语和多个来源共同命中的结果，合并相同网址并去除重复缩略图。英文按单词匹配，中文可用空格分隔多个关键词。仅标签命中或档案馆标题未完整吻合的结果可单独展开。每个来源每种媒体最多显示 12 条。可按全部、图片、视频筛选，点结果打开来源页，长按复制完整网址。文本匹配无法判断同名词的具体含义。
+默认要求标题匹配全部关键词，优先完整名称、短语和多个来源共同命中的结果，合并相同网址并去除重复缩略图。英文按单词匹配，中文可用空格分隔多个关键词。仅标签命中或档案馆标题未完整吻合的结果可单独展开。每个来源每种媒体最多显示 24 条。可按全部、图片、视频筛选，点结果打开来源页，长按复制完整网址。文本匹配无法判断同名词的具体含义。
 
-若要加入 Google 图片和视频，请在「以图搜图 → 设置密钥」中配置 SerpApi，然后在关键词搜索中勾选 Google。默认关闭，每次启用后搜索会发出两次 SerpApi 请求，可能消耗额度。关键词搜索不上传所选图片。
+两个搜图页面均可打开「引擎设置」。点服务名，按链接申请密钥或令牌，填入后勾选需要的关键词接口并保存。所有授权接口默认关闭，每次搜索会向勾选的适用接口发送关键词，分别消耗额度。关键词搜索不上传图片。清空密钥并保存会同时关闭关联的关键词接口。
+
+| 服务 | 可用范围 |
+| --- | --- |
+| SerpApi | Google 图片、视频、Yandex 图片，以及通过 Google 图片检索 Pixiv、Pinterest 已收录的公开页面。每项独立请求 |
+| Brave、Pixabay、Pexels API | 图片和视频分别开启 |
+| Flickr API、GIPHY | 照片或动图 |
+| YouTube Data API v3、Vimeo | 视频。Vimeo 仅填写令牌本身 |
+| X | 近期帖子的图片或视频。需具有 Recent Search 权限的 Bearer Token，与下载登录分开 |
+
+「更多站点」可把关键词带到百度图片、搜狗图片、Google 图片、Pixiv、Pinterest、X、抖音、TikTok、Reddit 或 YouTube。只会打开所选站点，登录在站点完成，网页结果不自动合并。
 
 ### 以图搜源
 
-在首页点「搜图」，选择一张 32 MB 以内的图片，勾选引擎，点「开始搜图」并确认上传。点结果即可打开来源网页。需要密钥的服务可在「设置密钥」中配置，清空输入后保存即可删除密钥。
+在首页点「搜图」，选择一张 32 MB 以内的图片，勾选引擎，点「开始搜图」并确认上传。点结果即可打开来源网页。需要密钥的服务可在「引擎设置」中配置，清空输入后保存即可删除密钥。
 
 | 引擎 | 适用范围 | 访问方式 |
 | --- | --- | --- |
+| Google Cloud Vision | Web Detection 收录的匹配网页 | [启用 Vision API 并配置密钥](https://cloud.google.com/vision/docs/setup) |
 | Google Lens | 通用网页和视觉匹配 | [SerpApi](https://serpapi.com/google-lens-upload-an-image) |
 | Bing | 收录图片的网页及相似图 | [SerpApi](https://serpapi.com/bing-reverse-image-upload-an-image) |
 | IQDB | 插画、壁纸及扫描图 | [公开上传表单](https://iqdb.org/)，页面结构变化可能影响解析 |
@@ -130,7 +141,7 @@ X 动图优先直接保存源站提供的 GIF。仅提供 MP4 的动图按所选
 
 - 转换测试覆盖横屏、竖屏和小尺寸视频的 GIF 分辨率与帧数，DOCX 标题、正文、分页、内嵌图片关系、简表和损坏文件处理。Android 端的 PDF 绘制和各设备的系统文件选择器仍需真机验证。
 
-- 搜图测试使用模拟响应验证五个平台的解析、并行请求、共享上传、缺少密钥、来源合并和相似度排序。尚未使用真实账号或用户图片进行联网端到端验证。
+- 搜图测试使用模拟响应验证多个平台的解析、并行请求、共享上传、缺少密钥、来源合并和相似度排序。尚未使用真实账号或用户图片进行联网端到端验证。
 
 - 主机测试覆盖分享文本、域名、数量、画质、队列统计、权限错误提示、页码、暂停取消、不同画质的缓存隔离。
 - 本地 HTTP 服务模拟中断、正确续传、忽略 Range、服务端内容变更、无验证标记和无效断点。测试会比对最终文件字节。

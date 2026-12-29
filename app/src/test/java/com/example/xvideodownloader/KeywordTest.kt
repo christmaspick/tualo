@@ -40,9 +40,14 @@ class KeywordTest {
     @Test
     fun encodingAndPrivateKey() {
         for (index in MediaIndex.entries) {
-            val url = index.request("猫 & 花", "private_value").url
+            val request = index.request("猫 & 花", "private_value")
+            val url = request.url
             assertTrue(url.contains("%E7%8C%AB%20%26%20%E8%8A%B1"))
-            assertEquals(index.google, url.contains("private_value"))
+            assertEquals(
+                index.credential != null,
+                url.contains("private_value") ||
+                    request.headers.values.any { "private_value" in it },
+            )
         }
     }
 
@@ -66,6 +71,9 @@ class KeywordTest {
 
     @Test
     fun pexelsTypes() {
+        assertTrue(
+            MediaIndex.PEXELS_VIDEO.request("皮尔莉", "").url.contains("/zh-cn/search/videos/?q=")
+        )
         val raw =
             """<article><a href="/photo/cat-1/"><img src="https://images.pexels.com/a" alt="cat"></a><a href="/video/dog-2/"><img src="https://images.pexels.com/b" alt="dog"></a></article>"""
         assertEquals("cat", MediaIndex.PEXELS.parse(raw).single().title)

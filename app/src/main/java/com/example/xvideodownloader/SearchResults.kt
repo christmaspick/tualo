@@ -11,6 +11,7 @@ enum class Engine(val label: String, val credential: String? = null) {
     BING("Bing 以图搜图", "SerpApi"),
     IQDB("IQDB"),
     TRACE("trace.moe"),
+    VISION("Google Cloud Vision", "Vision"),
     SAUCE("SauceNAO", "SauceNAO"),
 }
 
@@ -173,6 +174,25 @@ fun parseResults(engine: Engine, text: String): List<Hit> {
         "服务拒绝搜索，请检查密钥、图片或额度"
     }
     return when (engine) {
+        Engine.VISION -> {
+            val response = data.getJSONArray("responses").getJSONObject(0)
+            check(!response.has("error")) { "请检查 Vision 权限或额度" }
+            response
+                .optJSONObject("webDetection")
+                ?.rows("pagesWithMatchingImages")
+                .orEmpty()
+                .mapNotNull { item ->
+                    val page = safeWeb(item.optString("url")) ?: return@mapNotNull null
+                    val full = item.rows("fullMatchingImages")
+                    Hit(
+                        engine,
+                        Jsoup.parse(item.optString("pageTitle")).text().ifBlank { URI(page).host },
+                        page,
+                        "",
+                        exact = full.isNotEmpty(),
+                    )
+                }
+        }
         Engine.LENS,
         Engine.BING -> {
             val bing = engine == Engine.BING

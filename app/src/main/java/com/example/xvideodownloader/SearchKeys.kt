@@ -54,7 +54,6 @@ class SearchKeys(context: Context, private val forX: Boolean = false) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
         val json = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
-        return (if (forX) json.keys().asSequence().toList() else listOf("SerpApi", "SauceNAO"))
-            .associateWith { json.optString(it) }
+        return json.keys().asSequence().toList().associateWith { json.optString(it) }
     }
 }
