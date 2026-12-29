@@ -124,7 +124,11 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                 c.connectTimeout = 15000
                 c.readTimeout = 30000
                 c.instanceFollowRedirects = false
-                c.setRequestProperty("Referer", "https://www.pixiv.net/")
+                val fromX = address.host in setOf("pbs.twimg.com", "video.twimg.com")
+                c.setRequestProperty(
+                    "Referer",
+                    if (fromX) "https://x.com/" else "https://www.pixiv.net/",
+                )
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) tualo")
                 c.setRequestProperty("Accept-Encoding", "identity")
                 if (offset > 0) {
@@ -132,6 +136,16 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                     c.setRequestProperty("If-Range", validator)
                 }
                 val status = c.responseCode
+                if (fromX && status in listOf(200, 206)) {
+                    val mime = c.contentType.orEmpty().substringBefore(";").lowercase()
+                    check(
+                        mime == "application/octet-stream" ||
+                            (if (address.host == "pbs.twimg.com") mime.startsWith("image/")
+                            else mime == "video/mp4")
+                    ) {
+                        "X 未返回有效的媒体文件"
+                    }
+                }
                 val tag =
                     c.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
                         ?: c.getHeaderField("Last-Modified").orEmpty()
@@ -151,7 +165,7 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                     metadata.delete()
                     continue
                 }
-                check(status == 200 || append) { "原图或帧包请求失败（HTTP $status）" }
+                check(status == 200 || append) { "媒体请求失败（HTTP $status）" }
                 val total =
                     if (append) range!![3].toLong()
                     else c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L

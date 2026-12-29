@@ -1,0 +1,276 @@
+package com.example.xvideodownloader
+
+import android.content.Context
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class XLink(val id: String, val index: Int?, val kind: String) {
+    companion object {
+        private val pattern =
+            Regex(
+                """^/(?:(?:i/web|\w+)/status|statuses)/(\d{1,20})(?:/(photo|video)/([1-9]\d?))?/?$"""
+            )
+
+        fun parse(url: String): XLink? {
+            if (detectPlatform(url) != Platform.X) return null
+            val m = pattern.matchEntire(URI(url).path) ?: return null
+            return XLink(m.groupValues[1], m.groupValues[3].toIntOrNull(), m.groupValues[2])
+        }
+    }
+}
+
+// X embed widget uses the nonzero digits of (Number(id) / 1e15 * PI).toString(36).
+internal fun embedDigits(id: String): String {
+    val value = id.toDouble() / 1e15 * Math.PI
+    var integer = value.toLong()
+    var fraction = value - integer
+    var epsilon = Math.ulp(value) / 2
+    val digits = mutableListOf<Int>()
+    while (fraction > 0 && fraction >= epsilon) {
+        epsilon *= 36
+        fraction *= 36
+        val digit = fraction.toInt()
+        digits.add(digit)
+        fraction -= digit
+        if ((fraction > 0.5 || (fraction == 0.5 && digit % 2 == 1)) && fraction + epsilon > 1) {
+            while (digits.lastOrNull() == 35) digits.removeAt(digits.lastIndex)
+            if (digits.isEmpty()) integer++ else digits[digits.lastIndex]++
+            break
+        }
+    }
+    return (integer.toString(36) + digits.joinToString("") { it.toString(36) }).replace("0", "")
+}
+
+internal data class XSource(
+    val url: URL,
+    val extension: String,
+    val height: Int = 0,
+    val rate: Long = 0,
+)
+
+internal data class XItem(val index: Int, val sources: List<XSource>) {
+    val video
+        get() = sources.first().extension == "mp4"
+
+    fun choose(quality: String): XSource {
+        val limit = quality.removeSuffix("P").toIntOrNull()
+        return sources
+            .filter { !video || limit == null || it.height in 1..limit }
+            .maxWithOrNull(compareBy<XSource> { it.height }.thenBy { it.rate })
+            ?: error("没有符合要求的画质，请选择自动后重试")
+    }
+}
+
+internal data class XPost(val id: String, val items: List<XItem>) {
+    val heights
+        get() =
+            items
+                .flatMap { it.sources }
+                .map { it.height }
+                .filter { limit ->
+                    limit > 0 &&
+                        items.all { item ->
+                            !item.video || item.sources.any { it.height in 1..limit }
+                        }
+                }
+                .distinct()
+                .sortedDescending()
+
+    val summary
+        get() = "X · 视频 ${items.count { it.video }} 个 · 图片 ${items.count { !it.video }} 张"
+
+    fun download(
+        dir: File,
+        quality: String,
+        control: TransferControl,
+        report: (String, Int) -> Unit,
+        save: (Media) -> Unit,
+    ) {
+        val selected = items.map { it.choose(quality) }
+        items.forEachIndexed { i, item ->
+            control.checkPoint()
+            val source = selected[i]
+            val name = "X_${id}_${item.index}"
+            val file = File(dir, "$name.${source.extension}")
+            val marker = File(dir, "$name.saved")
+            val key = transferKey(source.url.path)
+            if (marker.isFile && marker.readText() == key) return@forEachIndexed
+            val label =
+                when {
+                    !item.video -> "图片"
+                    source.height > 0 -> "视频 ${source.height}P"
+                    else -> "视频"
+                } + " ${i+1}/${items.size}"
+            report(label, -1)
+            fetchFile(source.url, file, control) { report("$label · $it%", it) }
+            save(Media(file, name, label))
+            marker.writeText(key)
+            file.delete()
+        }
+    }
+}
+
+private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
+
+private fun cdn(raw: String, host: String): URL? {
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (uri.scheme != "https" || uri.rawAuthority != host || uri.fragment != null) return null
+    return uri.toURL()
+}
+
+private fun photo(raw: String): XSource? {
+    val url = cdn(raw, "pbs.twimg.com") ?: return null
+    val match =
+        Regex("""/media/([\w-]+)(?:\.(jpe?g|png|webp))?""").matchEntire(url.path) ?: return null
+    val ext =
+        match.groupValues[2].ifEmpty {
+            Regex("""(?:^|&)format=(jpe?g|png|webp)(?:&|$)""")
+                .find(url.query.orEmpty())
+                ?.groupValues
+                ?.get(1) ?: return null
+        }
+    return XSource(
+        URL("https://pbs.twimg.com/media/${match.groupValues[1]}?format=$ext&name=orig"),
+        ext,
+    )
+}
+
+private fun variant(data: JSONObject): XSource? {
+    val url = cdn(data.optString("url", data.optString("src")), "video.twimg.com") ?: return null
+    if (!url.path.endsWith(".mp4", true)) return null
+    val height = Regex("""/\d+x(\d+)/""").find(url.path)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    return XSource(url, "mp4", height, data.optLong("bitrate"))
+}
+
+internal fun parseX(link: XLink, data: JSONObject): XPost? {
+    if (data.has("id_str") && data.optString("id_str") != link.id) return null
+    val details = data.optJSONArray("mediaDetails")?.objects().orEmpty()
+    val items = mutableListOf<XItem>()
+    if (details.isEmpty()) {
+        val photos = data.optJSONArray("photos")?.objects().orEmpty()
+        if (data.has("video") || photos.isEmpty() || photos.size > 4) return null
+        photos.forEachIndexed { i, obj ->
+            items.add(XItem(i + 1, listOf(photo(obj.optString("url")) ?: return null)))
+        }
+    } else {
+        if (details.size > 4) return null
+        details.forEachIndexed { i, obj ->
+            if (link.index != null && link.index != i + 1) return@forEachIndexed
+            val sources =
+                when (obj.optString("type")) {
+                    "photo" -> listOf(photo(obj.optString("media_url_https")) ?: return null)
+                    "video",
+                    "animated_gif" ->
+                        obj.optJSONObject("video_info")
+                            ?.optJSONArray("variants")
+                            ?.objects()
+                            ?.mapNotNull(::variant)
+                            .orEmpty()
+                    else -> return null
+                }
+            if (sources.isEmpty()) return null
+            items.add(XItem(i + 1, sources))
+        }
+    }
+    val chosen = items.filter { link.index == null || it.index == link.index }
+    if (
+        chosen.isEmpty() ||
+            (link.kind.isNotEmpty() && chosen.first().video != (link.kind == "video"))
+    )
+        return null
+    return XPost(link.id, chosen)
+}
+
+// Only load the packaged extractor from app-private storage.
+@Synchronized
+private fun installExtractor(context: Context): File {
+    val root = File(context.filesDir, "x-plugins-${BuildConfig.VERSION_CODE}")
+    val plugin = File(root, "media/yt_dlp_plugins/extractor/tualo_x.py")
+    val source = context.assets.open("tualo_x.py").use { it.readBytes() }
+    if (!plugin.isFile || !source.contentEquals(plugin.readBytes())) {
+        plugin.parentFile!!.mkdirs()
+        val tmp = File(root, "extractor.tmp")
+        tmp.writeBytes(source)
+        check(tmp.renameTo(plugin))
+    }
+    return root
+}
+
+internal fun Context.lookupX(url: String, control: TransferControl = TransferControl()): XPost? {
+    val link = XLink.parse(url) ?: return null
+    val engine = YoutubeDL.getInstance()
+    val process = "x-media-" + java.util.UUID.randomUUID()
+    val post =
+        control.interruptible({ engine.destroyProcessById(process) }) {
+            try {
+                engine.init(applicationContext)
+                val request =
+                    YoutubeDLRequest("https://x.com/i/status/${link.id}").apply {
+                        addOption(
+                            "--plugin-dirs",
+                            installExtractor(applicationContext).absolutePath,
+                        )
+                        addOption("--use-extractors", "TualoMedia")
+                        addOption("--no-warnings")
+                        addOption("--socket-timeout", "10")
+                        addOption("--retries", "0")
+                        addOption("--ignore-no-formats-error")
+                        addOption("--print", "%(tualo_media)j")
+                    }
+                parseX(link, JSONObject(engine.execute(request, process).out.trim()))
+            } catch (e: Exception) {
+                // Do not retry an explicit authentication or rate-limit refusal.
+                if (
+                    Regex("(?i)NSFW|authentication|login required|protected tweet|HTTP Error 429")
+                        .containsMatchIn(e.message.orEmpty())
+                )
+                    throw e
+                null
+            }
+        }
+    return post ?: lookupEmbed(link, control)
+}
+
+// Leave unsupported cards and HLS streams to the standard video extractor.
+private fun lookupEmbed(link: XLink, control: TransferControl): XPost? {
+    var active: HttpURLConnection? = null
+    return control.interruptible({ active?.disconnect() }) {
+        try {
+            val address =
+                URL(
+                    "https://cdn.syndication.twimg.com/tweet-result?id=${link.id}&lang=en&token=${embedDigits(link.id)}"
+                )
+            val c = address.openConnection() as HttpURLConnection
+            active = c
+            c.connectTimeout = 6000
+            c.readTimeout = 8000
+            c.instanceFollowRedirects = false
+            if (c.responseCode != 200) return@interruptible null
+            val json =
+                c.inputStream.bufferedReader().use { reader ->
+                    val buf = CharArray(8192)
+                    val result = StringBuilder()
+                    while (true) {
+                        val n = reader.read(buf)
+                        if (n < 0) break
+                        if (result.length + n > 1_048_576) return@interruptible null
+                        result.append(buf, 0, n)
+                    }
+                    JSONObject(result.toString())
+                }
+            parseX(link, json)
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        } finally {
+            active?.disconnect()
+        }
+    }
+}

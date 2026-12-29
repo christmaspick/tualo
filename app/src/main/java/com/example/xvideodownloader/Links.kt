@@ -73,6 +73,12 @@ fun downloadError(message: String?): String {
     val text = message.orEmpty().trim()
     return when {
         text.isEmpty() -> "请检查链接和网络后重试"
+        Regex(
+                "(?i)NSFW|NsfwLoggedOut|age.?restrict|age.?verif|sensitive (content|media)|adult content"
+            )
+            .containsMatchIn(text) -> "平台要求登录或年龄验证，公开接口无法获取此媒体。请在官方应用中确认访问权限"
+        text.contains("No video could be found in this tweet", true) ||
+            text.contains("is not a video", true) -> "X 未返回可下载的公开媒体，请核对帖子链接及可见性"
         Regex("(?i)HTTP(?: Error)? 429|too many requests").containsMatchIn(text) ->
             "平台请求过于频繁，请稍后重试或调大批量间隔"
         Regex("(?i)geo.?restricted|not available in your (country|region)|地区限制")

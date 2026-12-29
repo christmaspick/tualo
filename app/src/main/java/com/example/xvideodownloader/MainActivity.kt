@@ -394,7 +394,11 @@ class MainActivity : AppCompatActivity() {
             var heights = listOf<Int>()
             val result =
                 try {
-                    if (detectPlatform(url) == Platform.PIXIV) {
+                    val post = lookupX(url)
+                    if (post != null) {
+                        heights = post.heights
+                        State(post.summary)
+                    } else if (detectPlatform(url) == Platform.PIXIV) {
                         val work = PixivDownloader(application).inspect(url)
                         val type = if (work.animated) "动图" else "插画 · 共 ${work.count} 页"
                         State("${work.title} · $type")

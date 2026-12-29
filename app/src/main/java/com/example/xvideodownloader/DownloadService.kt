@@ -155,7 +155,9 @@ class DownloadService : Service() {
                     publish(media, url, control)
                     last = media.title + " · " + media.quality
                 }
-                if (pixiv)
+                val post = lookupX(url, control)
+                if (post != null) post.download(dir, quality, control, ::progress, ::save)
+                else if (pixiv)
                     PixivDownloader(this, control).download(url, dir, animation, ::progress, ::save)
                 else {
                     FFmpeg.getInstance().init(application)
