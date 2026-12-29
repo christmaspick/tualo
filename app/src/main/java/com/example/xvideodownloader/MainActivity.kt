@@ -427,10 +427,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showAbout() {
+        val edition = if (BuildConfig.DEBUG) "调试版" else "发布版"
+        AlertDialog.Builder(this)
+            .setTitle("关于 tualo")
+            .setMessage(
+                getString(
+                    R.string.about_version,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                    edition,
+                )
+            )
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
     private fun settings() {
         AlertDialog.Builder(this)
             .setTitle("设置与帮助")
-            .setItems(arrayOf("外观主题", "打开系统相册", "系统下载列表", "使用说明")) { _, i ->
+            .setItems(arrayOf("外观主题", "打开系统相册", "系统下载列表", "使用说明", "关于")) { _, i ->
                 when (i) {
                     0 -> {
                         val modes = listOf("system", "light", "dark")
@@ -461,7 +477,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             .onFailure { showHistory() }
-                    else ->
+                    4 -> showAbout()
+                    3 ->
                         AlertDialog.Builder(this)
                             .setTitle("使用说明")
                             .setMessage(
