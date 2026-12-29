@@ -44,5 +44,6 @@ get https://www.apache.org/licenses/LICENSE-2.0.txt "$out/apache-license.txt"
 get https://raw.githubusercontent.com/jhy/jsoup/jsoup-1.18.3/LICENSE "$out/jsoup-license.txt"
 get https://raw.githubusercontent.com/stleary/JSON-java/20240303/LICENSE "$out/json-license.txt"
 cp README.md "$out/README.txt"
+gzip -nf "$out"/ffmpeg.exe "$out"/ffprobe.exe
 zip -q -r -1 tualo-windows-x64-1.0.0.zip "$out"
 sha256sum tualo-windows-x64-1.0.0.zip

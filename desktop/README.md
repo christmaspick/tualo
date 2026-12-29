@@ -1,6 +1,6 @@
 # 图捞 Windows 便携版 1.0.0
 
-适用于 64 位 Windows 10 / 11。请完整解压 ZIP 后双击 Tualo.exe，保留同目录下的 runtime、lib、工具和 app.jar。无需安装 Java 或 Python。本版没有 Windows 代码签名。若启动器无法运行，可在解压目录的命令提示符中执行以下命令查看错误。
+适用于 64 位 Windows 10 / 11。请完整解压 ZIP 后双击 Tualo.exe，保留同目录下的 runtime、lib、工具和 app.jar。首次启动会在当前目录解压并校验媒体工具，请保留至少 250 MB 空间。无需安装 Java 或 Python。本版没有 Windows 代码签名。若启动器无法运行，可在解压目录的命令提示符中执行以下命令查看错误。
 
     runtime\bin\java.exe -Dfile.encoding=UTF-8 -cp "app.jar;lib/*" com.example.xvideodownloader.DesktopKt
 

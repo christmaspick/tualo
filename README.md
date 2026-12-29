@@ -1,5 +1,13 @@
 # tualo 1.10.0
 
+## Windows 电脑版
+
+**[下载图捞 Windows 1.0.0 完整便携包（x64）](https://github.com/christmaspick/tualo/archive/f88507c283d2f45e7e8f264eb5166321dc9527b4.zip)** · [使用说明](desktop/README.md)
+
+适用于 Windows 10 / 11。完整解压后运行 Tualo.exe，首次启动请预留 250 MB 空间。未签名，尚未在 Windows 真机上验证。
+
+## 安卓版
+
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
