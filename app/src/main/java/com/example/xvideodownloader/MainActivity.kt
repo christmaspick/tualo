@@ -25,7 +25,6 @@ import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.tabs.TabLayout
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.concurrent.thread
@@ -384,9 +383,10 @@ class MainActivity : AppCompatActivity() {
         body.addView(controls)
         body.addView(restore)
 
+        val supported = label("支持 $PLATFORMS", 13, muted)
         body.addView(
             input.apply {
-                hint = "X、Bilibili 或 Pixiv，可批量粘贴"
+                hint = "粘贴作品链接或分享文本，可批量下载"
                 minLines = 3
                 maxLines = 6
                 gravity = Gravity.TOP
@@ -404,7 +404,13 @@ class MainActivity : AppCompatActivity() {
                             if (dark) Color.rgb(56, 73, 92) else Color.rgb(212, 225, 242),
                         )
                     }
-                doAfterTextChanged {
+                doAfterTextChanged { text ->
+                    val first = sharedUrls(text ?: "").firstOrNull()
+                    val platform = first?.let(::detectPlatform)
+                    supported.text =
+                        if (platform != null && platform != Platform.INVALID)
+                            "已识别首条链接 · ${platform.label}"
+                        else "支持 $PLATFORMS"
                     activePreview.isVisible = false
                     showItems(null)
                     options(quality, defaults)
@@ -425,6 +431,7 @@ class MainActivity : AppCompatActivity() {
                 button("清空") { input.text.clear() },
             )
         )
+        body.addView(supported)
         body.addView(mediaPanel)
         val advanced =
             LinearLayout(this).apply {
@@ -564,7 +571,7 @@ class MainActivity : AppCompatActivity() {
                         val engine = YoutubeDL.getInstance()
                         engine.init(application)
                         val request =
-                            YoutubeDLRequest(url).apply {
+                            application.videoRequest(url).apply {
                                 addOption("--dump-single-json")
                                 addOption("--no-playlist")
                                 if (
@@ -574,7 +581,7 @@ class MainActivity : AppCompatActivity() {
                                     addOption("--age-limit", "17")
                                 addOption("--no-warnings")
                             }
-                        val data = JSONObject(engine.execute(request).out)
+                        val data = videoDetails(engine.execute(request).out)
                         cover = data.optString("thumbnail")
                         val formats = data.getJSONArray("formats")
                         heights =
@@ -583,7 +590,7 @@ class MainActivity : AppCompatActivity() {
                                 .filter { it > 0 }
                                 .distinct()
                                 .sortedDescending()
-                        State(data.optString("title", "解析成功"))
+                        State("${detectPlatform(url).label} · ${data.optString("title", "解析成功")}")
                     }
                 } catch (e: Exception) {
                     ErrorLog.add(
@@ -751,7 +758,7 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("使用说明")
                             .setMessage(
-                                "仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，默认使用最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
+                                "支持 $PLATFORMS。新增平台支持公开视频，Reddit 可使用 v.redd.it 直链。每条新平台链接处理首个视频。\n\n仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，默认使用最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
                             )
                             .setPositiveButton("知道了", null)
                             .show()

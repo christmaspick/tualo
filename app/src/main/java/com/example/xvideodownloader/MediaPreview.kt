@@ -23,6 +23,21 @@ internal fun validCover(raw: String): Boolean {
         uri.userInfo == null &&
         uri.port in listOf(-1, 443) &&
         (host == "pbs.twimg.com" ||
+            host == "video.bsky.app" ||
+            host == "cdn.bsky.app" ||
+            host in
+                setOf(
+                    "preview.redd.it",
+                    "i.redd.it",
+                    "external-preview.redd.it",
+                    "a.thumbs.redditmedia.com",
+                    "b.thumbs.redditmedia.com",
+                ) ||
+            host.endsWith(".douyinpic.com") ||
+            host.endsWith(".byteimg.com") ||
+            host.endsWith(".tiktokcdn.com") ||
+            host.endsWith(".tiktokcdn-us.com") ||
+            host.endsWith(".tiktokcdn-eu.com") ||
             host.endsWith(".hdslb.com") ||
             host.endsWith(".biliimg.com") ||
             host.endsWith(".pximg.net"))

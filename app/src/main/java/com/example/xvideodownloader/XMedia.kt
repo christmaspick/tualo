@@ -240,21 +240,6 @@ internal fun parseX(link: XLink, data: JSONObject): XPost? {
     return XPost(link.id, chosen)
 }
 
-// Only load the packaged extractor from app-private storage.
-@Synchronized
-private fun installExtractor(context: Context): File {
-    val root = File(context.filesDir, "x-plugins-${BuildConfig.VERSION_CODE}")
-    val plugin = File(root, "media/yt_dlp_plugins/extractor/tualo_x.py")
-    val source = context.assets.open("tualo_x.py").use { it.readBytes() }
-    if (!plugin.isFile || !source.contentEquals(plugin.readBytes())) {
-        plugin.parentFile!!.mkdirs()
-        val tmp = File(root, "extractor.tmp")
-        tmp.writeBytes(source)
-        check(tmp.renameTo(plugin))
-    }
-    return root
-}
-
 private val recent = PostCache()
 
 internal fun Context.lookupX(
@@ -304,7 +289,7 @@ internal fun Context.lookupX(
                     YoutubeDLRequest("https://x.com/i/status/${link.id}").apply {
                         addOption(
                             "--plugin-dirs",
-                            installExtractor(applicationContext).absolutePath,
+                            pluginFolder(applicationContext, "tualo_x.py").absolutePath,
                         )
                         addOption("--use-extractors", "TualoMedia")
                         addOption("--no-warnings")

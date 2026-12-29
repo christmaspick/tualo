@@ -8,7 +8,6 @@ import androidx.core.content.edit
 import androidx.lifecycle.MutableLiveData
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -225,9 +224,10 @@ class DownloadService : Service() {
     ): Media {
         val engine = YoutubeDL.getInstance()
         engine.init(application)
+        val target = resolveTarget(url, control)
         return control.interruptible({ engine.destroyProcessById("tualo") }) {
             val request =
-                YoutubeDLRequest(url).apply {
+                application.videoRequest(url, target).apply {
                     addOption("--no-playlist")
                     if (detectPlatform(url) == Platform.X && !application.includeSensitive)
                         addOption("--age-limit", "17")
@@ -264,7 +264,7 @@ class DownloadService : Service() {
                             it.extension.lowercase() in listOf("mp4", "webm", "mkv", "m4v")
                     }
                     ?.singleOrNull() ?: error("未获得完整的视频文件")
-            Media(file, file.nameWithoutExtension, quality)
+            Media(file, file.nameWithoutExtension, videoSize(file) ?: quality)
         }
     }
 }

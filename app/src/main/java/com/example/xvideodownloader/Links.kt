@@ -6,6 +6,10 @@ enum class Platform(val label: String) {
     X("X"),
     BILIBILI("Bilibili"),
     PIXIV("Pixiv"),
+    DOUYIN("抖音"),
+    TIKTOK("TikTok"),
+    REDDIT("Reddit"),
+    BLUESKY("Bluesky"),
     INVALID("未知平台"),
 }
 
@@ -33,25 +37,25 @@ fun detectPlatform(url: String): Platform =
                 "www.pixiv.net",
                 "m.pixiv.net" ->
                     if (artId.containsMatchIn(uri.path)) Platform.PIXIV else Platform.INVALID
-                else -> Platform.INVALID
+                else -> videoTarget(uri)?.platform ?: Platform.INVALID
             }
         }
         .getOrDefault(Platform.INVALID)
 
 val artId = Regex("""^/(?:[a-z]{2}/)?artworks/(\d+)/?$""")
 
+private val webLinks = Regex("""https?://[^\s,;，；。！？【】《》<>"）]+""", RegexOption.IGNORE_CASE)
+
+internal fun sharedUrls(raw: CharSequence) =
+    webLinks.findAll(raw).map { it.value.trimEnd('.', ')', ']') }
+
 fun links(raw: String): List<String> {
-    val list =
-        Regex("""https?://[^\s,;，；。！？【】《》<>"）]+""", RegexOption.IGNORE_CASE)
-            .findAll(raw)
-            .map { it.value.trimEnd('.', ')', ']') }
-            .distinct()
-            .toList()
+    val list = sharedUrls(raw).distinct().toList()
     require(list.isNotEmpty()) { "请粘贴作品的 HTTPS 链接" }
     require(list.size <= 100 && list.sumOf { it.length } <= 100000) { "请分批提交，每批最多 100 条链接" }
     list.forEachIndexed { i, url ->
         require(detectPlatform(url) != Platform.INVALID) {
-            "第 ${i+1} 条链接无效，请使用 X、B站或 Pixiv 作品的 HTTPS 链接"
+            "第 ${i+1} 条链接无效，请使用 ${PLATFORMS} 的 HTTPS 作品链接"
         }
     }
     return list
@@ -74,6 +78,14 @@ fun queueResult(urls: List<String>, completed: Int, failed: List<String>): Queue
 fun downloadError(message: String?): String {
     val text = message.orEmpty().trim()
     return when {
+        text.contains("Douyin share page unavailable", true) -> "抖音未提供可下载的公开视频，暂不支持图集或需验证的作品"
+        text.contains("[reddit", true) &&
+            Regex("(?i)403|login|cookies|blocked").containsMatchIn(text) ->
+            "Reddit 暂未开放该帖子，可尝试公开的 v.redd.it 视频链接"
+        text.contains("[TikTok", true) && text.contains("webpage video data", true) ->
+            "TikTok 暂未返回视频数据，请确认作品公开，并稍后重试完整链接"
+        text.contains("No video could be found in this post", true) ||
+            text.contains("Reddit video unavailable", true) -> "这条帖子未提供可下载的公开视频"
         text.isEmpty() -> "请检查链接和网络后重试"
         Regex(
                 "(?i)NSFW|NsfwLoggedOut|age.?restrict|age.?verif|sensitive (content|media)|adult content"
