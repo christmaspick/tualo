@@ -1,16 +1,24 @@
-# tualo 1.6.0
+# tualo 1.7.0
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.6.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/4f539368a1d6332bbd9342d6d6faf7233044c157/tualo-1.6.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/4f539368a1d6332bbd9342d6d6faf7233044c157.zip)
+**[下载 1.7.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/2cc86e10aa6c4b92f2aeef9c022a952e473b2ff4/tualo-1.7.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/2cc86e10aa6c4b92f2aeef9c022a952e473b2ff4.zip)
 
-请先登录有仓库权限的 GitHub 账号。主分支的 Code → Download ZIP 只含项目源码。
+仓库私有期间请先登录有权限的 GitHub 账号。主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.6.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.7.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
+
+## 版本更新
+
+从侧边栏进入「关于与更新」，点击「检查更新」。默认不联网检查。开启「每次启动时检查更新」后，每次新启动应用会检查一次，切换页面或旋转屏幕不重复检查。发现新版后会自动下载 ARM64 正式版，可能消耗移动数据。校验通过后点「安装新版」，按 Android 提示确认安装。若系统要求授权，请允许此应用安装未知应用，然后返回再点一次「安装新版」。
+
+应用匿名读取 GitHub 上 main 分支的 updates.json 和对应提交的安装包。仓库公开前或网络不可用时，请手动下载。下载后验证文件长度、SHA-256、应用包名、版本及签名，失败记录在错误日志中。
+
+发布新版时先递增 versionCode 和 versionName，使用同一正式密钥签名，在独立下载分支提交 tualo-版本号-arm64-v8a-release.apk。随后把安装包提交的完整哈希、版本号、构建号、文件字节数和 SHA-256 写入 main 分支的 updates.json，最后同步 README 下载链接。请保留已发布的下载分支。
 
 ## 导航与预览
 

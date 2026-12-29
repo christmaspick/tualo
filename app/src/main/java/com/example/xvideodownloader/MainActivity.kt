@@ -302,6 +302,7 @@ class MainActivity : AppCompatActivity() {
         item("下载历史") { showHistory() }
         item("平台与内容") { startActivity(Intent(this, AccountsActivity::class.java)) }
         item("设置与帮助") { settings() }
+        item("关于与更新") { showAbout() }
         val back =
             object : OnBackPressedCallback(false) {
                 override fun handleOnBackPressed() {
@@ -502,6 +503,18 @@ class MainActivity : AppCompatActivity() {
                 androidx.core.os.BundleCompat.getParcelable(it, "pending", Intent::class.java)
             }
         DownloadService.state.observe(this) { render(it) }
+        AppUpdates.status.observe(this) { update ->
+            if (
+                update.ready != null &&
+                    update != lastPrompt &&
+                    aboutDialog?.isShowing != true &&
+                    !isFinishing
+            ) {
+                lastPrompt = update
+                showAbout()
+            }
+        }
+        if (saved == null && prefs.getBoolean("check_on_start", false)) AppUpdates.checkNow(this)
     }
 
     private fun shared(i: Intent) =
@@ -741,11 +754,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var aboutDialog: AlertDialog? = null
+    private var lastPrompt: UpdateStatus? = null
+
+    private fun installUpdate(file: java.io.File) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                Toast.makeText(this, "请允许来自此应用的安装，然后返回点「安装新版」。", Toast.LENGTH_LONG).show()
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        "package:$packageName".toUri(),
+                    )
+                )
+                return
+            }
+            val uri =
+                androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", file)
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        } catch (e: Exception) {
+            ErrorLog.add(this, "版本更新", "无法打开系统安装程序", e)
+            Toast.makeText(this, "无法打开系统安装程序", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showAbout() {
+        if (aboutDialog?.isShowing == true) return
         val edition = if (BuildConfig.DEBUG) "调试版" else "发布版"
-        AlertDialog.Builder(this)
-            .setTitle("关于 tualo")
-            .setMessage(
+        val box =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(22), dp(8), dp(22), 0)
+            }
+        box.addView(
+            label(
                 getString(
                     R.string.about_version,
                     BuildConfig.VERSION_NAME,
@@ -753,8 +799,42 @@ class MainActivity : AppCompatActivity() {
                     edition,
                 )
             )
-            .setPositiveButton("关闭", null)
-            .show()
+        )
+        box.addView(
+            androidx.appcompat.widget.SwitchCompat(this).apply {
+                text = "每次启动时检查更新"
+                setTextColor(ink)
+                isChecked = prefs.getBoolean("check_on_start", false)
+                setOnCheckedChangeListener { _, value ->
+                    prefs.edit { putBoolean("check_on_start", value) }
+                }
+            }
+        )
+        box.addView(label("默认手动检查。发现新版会自动下载安装包，可能使用移动数据。", 13, muted))
+        val message = label("")
+        val checkButton = button("检查更新", primary = true) { AppUpdates.checkNow(this) }
+        val install = button("安装新版") { AppUpdates.status.value?.ready?.let(::installUpdate) }
+        box.addView(message)
+        box.addView(install)
+        box.addView(checkButton)
+        val observer =
+            androidx.lifecycle.Observer<UpdateStatus> { state ->
+                message.text = state.text
+                checkButton.isEnabled = !state.busy
+                install.isVisible = state.ready != null
+                if (state.ready != null) lastPrompt = state
+            }
+        aboutDialog =
+            AlertDialog.Builder(this)
+                .setTitle("关于 tualo")
+                .setView(ScrollView(this).apply { addView(box) })
+                .setPositiveButton("关闭", null)
+                .setOnDismissListener {
+                    AppUpdates.status.removeObserver(observer)
+                    aboutDialog = null
+                }
+                .show()
+        AppUpdates.status.observe(this, observer)
     }
 
     private fun settings() {
