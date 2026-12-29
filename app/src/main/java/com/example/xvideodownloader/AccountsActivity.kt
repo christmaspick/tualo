@@ -108,6 +108,18 @@ class AccountsActivity : AppCompatActivity() {
             }
         )
         note("开启后会将每条 X 帖子的编号发送到 api.fxtwitter.com，第三方也能看到你的 IP。不会附带账号凭据。媒体从 X 下载，解析失败时继续尝试原有方式。")
+        body.addView(
+            CheckBox(this).apply {
+                text = "启用 VxTwitter 公开解析"
+                isChecked = platformPrefs.getBoolean("publicVX", false)
+                setOnCheckedChangeListener { _, enabled ->
+                    platformPrefs.edit { putBoolean("publicVX", enabled) }
+                }
+            }
+        )
+        note(
+            "可用于带敏感标记的公开帖。与 FxTwitter 同时开启时，先尝试 FxTwitter，未取得媒体再向 api.vxtwitter.com 发送帖子编号。第三方会看到 IP，不会收到登录凭据。"
+        )
         val connected =
             runCatching { SearchKeys(this, true).read().containsKey("access") }.getOrDefault(false)
         note(

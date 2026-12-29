@@ -78,7 +78,7 @@ internal data class XItem(
     }
 }
 
-internal data class XPost(val id: String, val items: List<XItem>) {
+internal data class XPost(val id: String, val items: List<XItem>, val provider: String = "X") {
     val heights
         get() =
             items
@@ -97,7 +97,7 @@ internal data class XPost(val id: String, val items: List<XItem>) {
 
     val summary
         get() =
-            "X · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
+            "$provider · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
 
     fun download(
         context: Context,
@@ -226,7 +226,9 @@ internal fun parseX(link: XLink, data: JSONObject): XPost? {
     val chosen = items.filter { link.index == null || it.index == link.index }
     if (
         chosen.isEmpty() ||
-            (link.kind.isNotEmpty() && chosen.first().video != (link.kind == "video"))
+            (link.kind.isNotEmpty() &&
+                !chosen.first().animated &&
+                chosen.first().video != (link.kind == "video"))
     )
         return null
     return XPost(link.id, chosen)
@@ -247,12 +249,42 @@ private fun installExtractor(context: Context): File {
     return root
 }
 
-internal fun Context.lookupX(url: String, control: TransferControl = TransferControl()): XPost? {
+private val recent = PostCache()
+
+internal fun Context.lookupX(
+    url: String,
+    control: TransferControl = TransferControl(),
+    download: Boolean = false,
+): XPost? {
     val link = XLink.parse(url) ?: return null
-    if (platformPrefs.getBoolean("publicX", false))
-        lookupEmbed(link, control, true)?.let {
+    val request =
+        PublicRequest(
+            link,
+            platformPrefs.getBoolean("publicX", false),
+            platformPrefs.getBoolean("publicVX", false),
+            includeSensitive,
+        )
+    if (download)
+        recent.take(request, android.os.SystemClock.elapsedRealtime())?.let {
             return it
         }
+    val issues = mutableListOf<String>()
+    val postFromPublic =
+        resolvePublic(
+            request,
+            { source ->
+                readMetadata(URL("https://${source.host}/i/status/${link.id}"), control) { code ->
+                    issues.add("${source.label} HTTP $code")
+                }
+            },
+            { source, reason -> issues.add("${source.label} $reason") },
+        )
+    if (postFromPublic != null) {
+        if (!download) recent.put(request, postFromPublic, android.os.SystemClock.elapsedRealtime())
+        return postFromPublic
+    }
+    if (issues.isNotEmpty()) ErrorLog.add(this, "X · 公开解析", issues.joinToString("，"))
+    control.checkPoint()
     XAccount.lookup(this, link, control)?.let {
         return it
     }
@@ -290,30 +322,42 @@ internal fun Context.lookupX(url: String, control: TransferControl = TransferCon
                 null
             }
         }
-    return post ?: lookupEmbed(link, control)
+    if (post != null) return post
+    val endpoint =
+        URL(
+            "https://cdn.syndication.twimg.com/tweet-result?id=${link.id}&lang=en&token=${embedDigits(link.id)}"
+        )
+    val json =
+        try {
+            readMetadata(endpoint, control) {}
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        } ?: return null
+    checkLabel(json.optBoolean("possibly_sensitive"), includeSensitive)
+    return parseX(link, json)
 }
 
-// Leave unsupported cards and HLS streams to the standard video extractor.
-private fun Context.lookupEmbed(
-    link: XLink,
+private fun readMetadata(
+    address: URL,
     control: TransferControl,
-    publicApi: Boolean = false,
-): XPost? {
+    httpError: (Int) -> Unit,
+): JSONObject? {
     var active: HttpURLConnection? = null
     return control.interruptible({ active?.disconnect() }) {
         try {
-            val address =
-                if (publicApi) URL("https://api.fxtwitter.com/i/status/${link.id}")
-                else
-                    URL(
-                        "https://cdn.syndication.twimg.com/tweet-result?id=${link.id}&lang=en&token=${embedDigits(link.id)}"
-                    )
             val c = address.openConnection() as HttpURLConnection
             active = c
             c.connectTimeout = 6000
             c.readTimeout = 8000
             c.instanceFollowRedirects = false
-            if (c.responseCode != 200) return@interruptible null
+            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("User-Agent", "tualo/${BuildConfig.VERSION_NAME} Android")
+            if (c.responseCode != 200) {
+                httpError(c.responseCode)
+                return@interruptible null
+            }
             val json =
                 c.inputStream.bufferedReader().use { reader ->
                     val buf = CharArray(8192)
@@ -326,13 +370,7 @@ private fun Context.lookupEmbed(
                     }
                     JSONObject(result.toString())
                 }
-            if (publicApi) return@interruptible publicPost(link, json, includeSensitive)
-            checkLabel(json.optBoolean("possibly_sensitive"), includeSensitive)
-            parseX(link, json)
-        } catch (_: java.io.IOException) {
-            null
-        } catch (_: org.json.JSONException) {
-            null
+            json
         } finally {
             active?.disconnect()
         }

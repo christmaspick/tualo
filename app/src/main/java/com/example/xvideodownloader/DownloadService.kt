@@ -165,10 +165,19 @@ class DownloadService : Service() {
                     publish(media, url, control)
                     last = media.title + " · " + media.quality
                 }
-                val post = lookupX(url, control)
-                if (post != null)
-                    post.download(this, dir, quality, choices, control, ::progress, ::save)
-                else if (choices.isNotBlank()) error("媒体列表不可用，请重新解析后选择画质")
+                val post = lookupX(url, control, download = true)
+                if (post != null) {
+                    progress(post.summary)
+                    post.download(
+                        this,
+                        dir,
+                        quality,
+                        choices,
+                        control,
+                        { label, percent -> progress("${post.provider} · $label", percent) },
+                        ::save,
+                    )
+                } else if (choices.isNotBlank()) error("媒体列表不可用，请重新解析后选择画质")
                 else if (pixiv)
                     PixivDownloader(this, control).download(url, dir, animation, ::progress, ::save)
                 else {

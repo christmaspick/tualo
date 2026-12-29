@@ -1,15 +1,15 @@
-# tualo 1.4.0
+# tualo 1.4.1
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.4.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/3ded3557bd5bcf115d351f420f332066145fb04e/tualo-1.4.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/3ded3557bd5bcf115d351f420f332066145fb04e.zip)
+**[下载 1.4.1 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/80322aaf5791f1c2644551f1829903f8750c7a1b/tualo-1.4.1-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/80322aaf5791f1c2644551f1829903f8750c7a1b.zip)
 
 请先登录有仓库权限的 GitHub 账号。主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.3.5 调试版升级，请使用同签名的 1.4.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.4.0 调试版升级，请使用同签名的 1.4.1 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
 
 ## 导航与预览
@@ -52,7 +52,7 @@ Google Lens 和 Bing 共用一次 [SerpApi 上传](https://serpapi.com/image)，
 侧边栏的「包含平台允许的敏感内容」默认开启。它只控制应用对已标记作品的筛选，不会修改账号年龄或替代平台认证。关闭时会过滤明确标记的作品，不能识别所有未分级内容。
 
 - **Pixiv**。点「打开 Pixiv 官网登录」，在官网完成登录并确认浏览设置，回到 www.pixiv.net 后点「使用此会话」。应用内网页会保存登录状态。原生请求只向官网的作品、分页和动图信息接口附加匹配的会话，不向图片 CDN 发送登录信息。此功能不读取手机外部浏览器。登录过期时请重新登录。
-- **可选的 X 公开解析**。在「平台与内容」勾选「优先使用 FxTwitter 解析公开 X 帖子」。默认关闭。启用后每次解析或下载都会先向 api.fxtwitter.com 发送帖子编号，服务能看到 IP 地址，不携带 X 授权信息。媒体文件只接受 X 的图片与视频 CDN 链接。未获取媒体时继续尝试已有接口。
+- **X 公开帖增强解析**。首次解析或直接下载 X 帖子时选「启用并继续」，也可以在「☰ → 平台与内容」独立设置 FxTwitter 和 VxTwitter。两个渠道均启用时，先查询 FxTwitter，再在未取得媒体或请求失败时尝试 VxTwitter。VxTwitter 可能只返回一种画质，建议选「自动」。两个服务只接收帖子编号和常规网络请求信息，可看到 IP 地址，不附带 X 登录凭据。应用校验帖子编号，仅从 X 的图片和视频 CDN 获取文件。解析结果标明来源，最近一次成功的公开解析结果在内存中最多复用一次，限两分钟内同一帖子、相同选项的下载。若失败，请在错误日志中查看「X · 公开解析」。私密或需要额外权限的内容仍受平台限制。
 - **X**。不配置即可继续使用公开模式。如需用户授权，在 X 开发者平台创建 OAuth 2.0 原生公共客户端，登记回调地址 `com.example.xvideodownloader://oauth/x`，将 Client ID 填入应用并在浏览器授权。无需输入客户端密钥。应用使用 PKCE，请求 tweet.read、users.read 和 offline.access。令牌在本机通过 Android Keystore 加密保存。未开启第三方解析时，授权后优先调用 X API v2，可能分别消耗付费额度。授权或额度出错时，可清除本机授权切回公开模式。
 - 要退出，可在同一页清除本机授权或会话。清除本机数据不会撤销服务器端授权，如需彻底撤销，请在平台官网管理已连接应用和登录设备。相册与下载历史不会随退出清除。
 

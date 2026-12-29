@@ -532,12 +532,36 @@ class MainActivity : AppCompatActivity() {
                 null
             }
 
+    private fun offerPublic(urls: List<String>, retry: () -> Unit): Boolean {
+        if (platformPrefs.contains("publicVX") || urls.none { XLink.parse(it) != null })
+            return false
+        AlertDialog.Builder(this)
+            .setTitle("启用 X 公开帖增强解析？")
+            .setMessage(
+                "适用于公开图片、视频和带敏感标记的帖子。先尝试 FxTwitter，再尝试 VxTwitter。服务会收到帖子编号并看到你的 IP，不会收到登录凭据。可在「平台与内容」分别关闭。"
+            )
+            .setPositiveButton("启用并继续") { _, _ ->
+                platformPrefs.edit {
+                    putBoolean("publicX", true)
+                    putBoolean("publicVX", true)
+                }
+                if (valid() == urls) retry()
+            }
+            .setNegativeButton("沿用原设置") { _, _ ->
+                platformPrefs.edit { putBoolean("publicVX", false) }
+                if (valid() == urls) retry()
+            }
+            .show()
+        return true
+    }
+
     private fun inspect() {
         val urls = valid() ?: return
         if (urls.size > 1) {
             status.text = getString(R.string.batch_count, urls.size)
             return
         }
+        if (offerPublic(urls, ::inspect)) return
         val url = urls.first()
         inspecting = true
         render(State("正在读取作品…", true))
@@ -617,6 +641,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun submit() {
         val urls = valid() ?: return
+        if (offerPublic(urls, ::submit)) return
         if (
             mediaChoices.isNotEmpty() &&
                 mediaChoices.values.all { (spinner, keys) ->
