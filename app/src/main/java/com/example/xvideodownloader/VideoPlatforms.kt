@@ -16,6 +16,9 @@ internal data class VideoTarget(
     val album: Boolean = false,
 )
 
+private val biliPath =
+    Regex("""(?i)/(?:zh-(?:hant|hans|tw|cn|hk)/)?video/(BV[a-z0-9]{10}|av[0-9]+)/?""")
+private val biliPart = Regex("""(?:^|&)p=([1-9][0-9]{0,5})(?:&|$)""")
 private val dyPath = Regex("""/(?:share/)?(?:video|note|slides)/([0-9]+)/?""")
 private val dyModal = Regex("""(?:^|&)modal_id=([0-9]+)(?:&|$)""")
 private val tkPath = Regex("""/(?:@[\w.-]+/(?:video|photo)|embed)/[0-9]+/?""")
@@ -32,6 +35,18 @@ internal fun videoTarget(uri: URI): VideoTarget? {
     val path = uri.rawPath ?: return null
     fun redirect(platform: Platform) = VideoTarget(platform, uri.toASCIIString(), null, true)
     return when (host) {
+        "b23.tv" -> if (shortCode.matches(path)) redirect(Platform.BILIBILI) else null
+        "www.bilibili.com",
+        "m.bilibili.com",
+        "bilibili.com" -> {
+            val id = biliPath.matchEntire(path)?.groupValues?.get(1)
+            val part = biliPart.find(uri.rawQuery.orEmpty())?.groupValues?.get(1)
+            val suffix = if (part == null || part == "1") "" else "?p=$part"
+            val address =
+                if (id != null) "https://www.bilibili.com/video/$id/$suffix"
+                else uri.toASCIIString()
+            VideoTarget(Platform.BILIBILI, address, null)
+        }
         "v.douyin.com" -> if (shortCode.matches(path)) redirect(Platform.DOUYIN) else null
         "douyin.com",
         "www.douyin.com",
@@ -172,24 +187,18 @@ internal fun Context.videoRequest(
     url: String,
     resolved: VideoTarget? = resolveTarget(url),
 ): YoutubeDLRequest {
-    if (resolved == null)
-        return YoutubeDLRequest(
-                url.replaceFirst(
-                    Regex("""^https://m\.bilibili\.com/video/"""),
-                    "https://www.bilibili.com/video/",
+    if (resolved == null || resolved.platform == Platform.BILIBILI)
+        return YoutubeDLRequest(resolved?.address ?: url).apply {
+            if (detectPlatform(url) == Platform.BILIBILI) {
+                addOption(
+                    "--plugin-dirs",
+                    pluginFolder(applicationContext, "tualo_bili.py").absolutePath,
                 )
-            )
-            .apply {
-                if (detectPlatform(url) == Platform.BILIBILI) {
-                    addOption(
-                        "--plugin-dirs",
-                        pluginFolder(applicationContext, "tualo_bili.py").absolutePath,
-                    )
-                    addOption("--socket-timeout", "20")
-                    addOption("--playlist-end", "1")
-                    addOption("-S", "res,vcodec:h264,acodec:aac")
-                }
+                addOption("--socket-timeout", "20")
+                addOption("--playlist-end", "1")
+                addOption("-S", "res,vcodec:h264,acodec:aac")
             }
+        }
     return YoutubeDLRequest(resolved.address).apply {
         val extractor = requireNotNull(resolved.extractor)
         if (extractor.startsWith("Tualo"))

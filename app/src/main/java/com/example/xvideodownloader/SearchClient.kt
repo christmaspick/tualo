@@ -50,6 +50,9 @@ fun allowedPreview(raw: String): Boolean {
             "bing.net",
             "bing.com",
             "googleusercontent.com",
+            "images.pexels.com",
+            "staticflickr.com",
+            "archive.org",
         )
         .any { host == it || host.endsWith(".$it") }
 }
@@ -73,7 +76,10 @@ class SearchHttp {
             conn.readTimeout = if (preview) 5000 else 30000
             conn.instanceFollowRedirects = false
             conn.useCaches = false
-            conn.setRequestProperty("User-Agent", "tualo/1.3 (Android)")
+            conn.setRequestProperty(
+                "User-Agent",
+                "tualo/1.9 (https://github.com/christmaspick/tualo)",
+            )
             request.body?.let {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", request.type!!)

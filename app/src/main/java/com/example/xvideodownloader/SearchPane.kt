@@ -14,6 +14,7 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.*
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.button.MaterialButton
 import java.net.URI
@@ -153,7 +154,215 @@ internal class SearchPane(private val host: AppCompatActivity) {
             results.items.getOrNull(position - list.headerViewsCount)?.let { open(it.hit.page) }
         }
         model.state.observe(host, ::render)
+        return combined(list)
+    }
+
+    private val words by lazy { ViewModelProvider(host)[KeywordModel::class.java] }
+    private val google by lazy {
+        CheckBox(host).apply {
+            text = "同时搜索 Google 图片和视频（使用 2 次 SerpApi 请求）"
+            isChecked = words.google
+            setTextColor(ink)
+            setOnCheckedChangeListener { _, on -> words.google = on }
+        }
+    }
+
+    private fun combined(reverse: ListView): View {
+        val textList = keywordList()
+        val modes =
+            com.google.android.material.tabs.TabLayout(host).apply {
+                addTab(newTab().setText("以图搜图"))
+                addTab(newTab().setText("关键词搜索"))
+                setTabTextColors(sub, blue)
+                setSelectedTabIndicatorColor(blue)
+                setBackgroundColor(panel)
+            }
+        fun select(index: Int) {
+            words.useText = index == 1
+            reverse.isVisible = !words.useText
+            textList.isVisible = words.useText
+        }
+        modes.addOnTabSelectedListener(
+            object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                    select(tab.position)
+                }
+
+                override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+
+                override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                    (if (words.useText) textList else reverse).smoothScrollToPosition(0)
+                }
+            }
+        )
+        val index = if (words.useText) 1 else 0
+        modes.getTabAt(index)?.select()
+        select(index)
+        return LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(modes)
+            addView(reverse, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(textList, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+    }
+
+    private fun keywordList(): ListView {
+        val list =
+            ListView(host).apply {
+                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
+                dividerHeight = dp(8)
+                setPadding(dp(16), 0, dp(16), dp(18))
+                clipToPadding = false
+            }
+        val header =
+            LinearLayout(host).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(10), 0, dp(6))
+            }
+        val field =
+            EditText(host).apply {
+                hint = "输入关键词，如 雪山、星空"
+                setSingleLine()
+                filters = arrayOf(android.text.InputFilter.LengthFilter(120))
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                setTextColor(ink)
+                setText(words.query)
+                doAfterTextChanged { words.query = it.toString() }
+            }
+        val adapter = MediaRows()
+        val submit =
+            action("搜索", true) {
+                if (words.state.value!!.busy) words.cancel()
+                else if (words.query.isBlank()) field.error = "请输入关键词"
+                else {
+                    androidx.core.view.WindowCompat.getInsetsController(host.window, field)
+                        .hide(WindowInsetsCompat.Type.ime())
+                    words.filter = 0
+                    words.search(keys["SerpApi"].orEmpty())
+                }
+            }
+        field.setOnEditorActionListener { _, action, _ ->
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) false
+            else {
+                if (!words.state.value!!.busy) submit.performClick()
+                true
+            }
+        }
+        header.addView(
+            LinearLayout(host).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(submit, LinearLayout.LayoutParams(dp(80), dp(54)))
+            }
+        )
+        header.addView(
+            label("关键词将发送给 Bing、Pexels、Flickr 和 Internet Archive。点结果打开来源，长按复制网址。", 12, sub)
+        )
+        google.isVisible = !keys["SerpApi"].isNullOrBlank()
+        header.addView(google)
+        val status = label("", 13, sub)
+        header.addView(status)
+        val filters =
+            listOf("全部", "图片", "视频").mapIndexed { i, title ->
+                action(title) {
+                    words.filter = i
+                    adapter.filter(words.state.value!!)
+                }
+            }
+        header.addView(line(*filters.toTypedArray()))
+        list.addHeaderView(header, null, false)
+        list.adapter = adapter
+        adapter.buttons = filters
+        list.setOnItemClickListener { _, _, i, _ ->
+            adapter.rows.getOrNull(i - list.headerViewsCount)?.let { open(it.page) }
+        }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            val hit =
+                adapter.rows.getOrNull(i - list.headerViewsCount)
+                    ?: return@setOnItemLongClickListener false
+            host
+                .getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("来源", hit.page))
+            toast("已复制来源网址")
+            true
+        }
+        words.state.observe(host) { s ->
+            submit.text = if (s.busy) "停止" else "搜索"
+            google.isEnabled = !s.busy
+            status.text = s.status
+            status.isVisible = s.status.isNotEmpty()
+            adapter.filter(s)
+        }
         return list
+    }
+
+    private inner class MediaRows : BaseAdapter() {
+        var rows = listOf<MediaResult>()
+        var buttons = listOf<MaterialButton>()
+
+        fun filter(state: MediaSearchState) {
+            val videos = state.rows.count { it.video }
+            val counts = listOf(state.rows.size, state.rows.size - videos, videos)
+            buttons.forEachIndexed { i, b ->
+                b.text = listOf("全部", "图片", "视频")[i] + " " + counts[i]
+                b.setBackgroundColor(if (i == words.filter) blue else panel)
+                b.setTextColor(if (i == words.filter) panel else blue)
+            }
+            rows = state.rows.filter { words.filter == 0 || it.video == (words.filter == 2) }
+            notifyDataSetChanged()
+        }
+
+        override fun getCount() = rows.size
+
+        override fun getItem(position: Int) = rows[position]
+
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val hit = rows[position]
+            val thumb = words.state.value!!.images[hit.thumb]
+            val row =
+                LinearLayout(host).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(panel)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                }
+            val preview =
+                if (thumb != null)
+                    ImageView(host).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageBitmap(thumb)
+                    }
+                else
+                    label(if (hit.video) "▶" else "图片", 15, blue).apply { gravity = Gravity.CENTER }
+            row.addView(
+                preview,
+                LinearLayout.LayoutParams(dp(92), dp(88)).apply { marginEnd = dp(12) },
+            )
+            row.addView(
+                LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(
+                        label(
+                            (if (hit.video) "视频" else "图片") +
+                                " · " +
+                                hit.providers.joinToString(" · "),
+                            13,
+                            blue,
+                        )
+                    )
+                    addView(label(hit.title, 15).apply { maxLines = 2 })
+                    addView(
+                        label(hit.page, 12, sub).apply {
+                            maxLines = 3
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        }
+                    )
+                },
+                LinearLayout.LayoutParams(0, -2, 1f),
+            )
+            return row
+        }
     }
 
     private fun refreshLabels() {
@@ -222,6 +431,7 @@ internal class SearchPane(private val host: AppCompatActivity) {
                 runCatching { vault.save(updated) }
                     .onSuccess {
                         keys = updated
+                        google.isVisible = !keys["SerpApi"].isNullOrBlank()
                         engines.forEach { (e, b) ->
                             if (e.credential != null)
                                 b.isChecked = !keys[e.credential].isNullOrBlank()

@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.xvideodownloader"
         minSdk = 24
         targetSdk = 37
-        versionCode = 18
-        versionName = "1.8.1"
+        versionCode = 19
+        versionName = "1.9.0"
     }
     splits {
         abi {
