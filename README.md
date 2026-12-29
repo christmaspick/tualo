@@ -1,44 +1,32 @@
-# X player Android 工程（多平台适配预览版）
+# tualo 1.1.0-phase3
 
-- 应用名：X player
-- applicationId：com.example.xvideodownloader
-- Android：minSdk 24，compileSdk/targetSdk 37（Android 17）
-- 技术：Kotlin + Android Views + youtubedl-android 0.18.1 + FFmpeg
+Android 7.0 及以上的公开媒体下载工具。仅用于保存自己拥有或已获授权的内容。本版是调试构建，保留包名 com.example.xvideodownloader。早期修复记录描述旧版本。
 
-## 当前版本功能状态
+## 使用
 
-- X（x.com / twitter.com）：接入 yt-dlp 解析与下载流程，公开视频能否下载取决于上游页面可访问性。
-- Bilibili（bilibili.com / b23.tv）：接入同一 yt-dlp 解析与下载流程，支持读取实际可用格式；部分视频可能因登录、会员、地区或平台限制无法访问。
-- Pixiv：目前仅识别链接并提示未接入。当前工程使用的 yt-dlp Android 引擎没有 Pixiv 普通作品/Ugoira 的完整提取流程；Pixiv Ugoira 通常需要 gallery-dl 获取帧压缩包及帧时序，再用 FFmpeg 合成为 GIF/MP4。此版本没有把 Pixiv 标记为已支持。
-- 视频保存位置：系统媒体库 Movies/X player，正常情况下会显示在相册视频中。
-- 历史记录：本地保存下载链接、标题、清晰度、大小和媒体库 URI。
+1. 从其他应用分享文字，或粘贴 HTTPS 作品链接。多条链接建议每行一条，最多 100 条，完全相同的链接只处理一次。
+2. 单条链接可以先解析。视频画质为上限，自动模式选择可用的高画质音视频组合。平台没有符合上限的格式时可能失败。批量模式使用同一组设置。
+3. 点击下载到相册。X 和 Bilibili 视频存入 Movies/tualo。Pixiv 多页作品只保存第一页原图，图片及 GIF 存入 Pictures/tualo。动图可选择 GIF 或 MP4，按帧时序合成。解析依赖平台公开接口，不提供登录、付费访问或地域限制处理。
+4. 下载期间可从通知返回应用。暂停和取消在当前作品完成后生效，等待间隔内也可操作。系统仍可能终止前台服务。下次打开时可恢复中断的链接，核对后重新提交，当前文件会从头下载。新队列会覆盖旧的中断记录。
+5. 历史保留最近 500 项成功记录。点击记录可打开文件、填入来源或删除记录。清空记录会保留相册文件。失败链接和取消项分别保存，供重试或重新填入。
 
-## 构建 APK
+## 构建和检查
 
-1. 安装 Android Studio、JDK 17。
-2. 在 SDK Manager 安装 Android 17 / API 37 和对应 Build Tools。
-3. 用 Android Studio 打开本项目根目录（包含 settings.gradle.kts 的 XVideoDownloader 文件夹）。
-4. 等待 Gradle 同步完成。
-5. 选择 Build > Build Bundle(s) / APK(s) > Build APK(s)。
-6. APK 输出通常位于 app/build/outputs/apk/debug/app-debug.apk。
+使用 JDK 17、Android SDK Platform 37、Build Tools 35.0.0，配置 ANDROID_HOME 或 local.properties。工程包含 Gradle 8.11.1 Wrapper，第一次构建需联网。Windows 使用 gradlew.bat。
 
-## 注意
+    ./gradlew clean testDebugUnitTest lintDebug assembleDebug
 
-- 本工程尚未在本环境完成 Android SDK 编译及真机验证。
-- 下载仅用于你拥有或获得授权保存的内容；请遵守各平台服务条款和著作权规定。
-- X / Bilibili 提取能力依赖上游 yt-dlp 版本与平台变化。
+APK 在 app/build/outputs/apk/debug 下。arm64-v8a 适用于大多数新手机，universal 包含全部四种架构。此处的 APK 使用本次构建环境的调试签名。应用签名不同时无法直接覆盖安装，卸载会删除本地记录。发布前需配置自己的签名并审查第三方分发许可。
 
-## Pixiv 实装进度（开发版）
+沿用 AGP 8.9.1，该版本官方测试到 API 36。云端使用 Gradle 8.11.1 本地发行版构建。手动解压的 Platform 37.0 r02 缺少 SDK Manager 生成的 package.xml，旧插件无法识别小数形式的 API 级别。本次仅在本地 SDK 的 source.properties 中将 AndroidVersion.ApiLevel 从 37.0 规范为 37，使用原始 android.jar。建议用 SDK Manager 安装平台。构建 SDK 和签名文件不在源码包内。
 
-- 普通公开插画：通过作品页 OpenGraph 图片地址获取原图，写入系统相册 `Pictures/X player`。
-- Ugoira：调用公开 AJAX 元数据接口读取帧文件名与每帧 delay，下载原始 ZIP、按安全路径解压，并写出 `frames_timing.txt`。
-- GIF/MP4：本次仍未完成编码输出。工程会明确显示“GIF/MP4 编码器仍需完成”，不会把 ZIP 或帧目录伪称为 GIF/MP4。下一步需将已打包 FFmpeg 的可调用接口接入并验证 GIF palette 与 MP4 编码参数。
-- Pixiv 仅尝试公开且无需登录可访问的作品；Pixiv 服务端可能对 AJAX 元数据接口要求授权，遇到这种情况会提示失败，不绕过登录或访问控制。
+## 验证范围
 
-## 批量下载（新增）
-- 首页链接框支持多行输入；每行粘贴一个公开视频链接，也支持空格、逗号或分号分隔。
-- 点击“批量解析并下载”，应用按输入顺序逐一处理 X / Bilibili 视频。
-- “批量下载间隔（秒）”设置每个任务完成后、下一个任务开始前的等待时间；范围 0–3600 秒，默认 5 秒。
-- 单批最多 100 个链接；重复链接会去重；Pixiv 图片/Ugoira 不属于视频批量队列，会提示用户移除。
-- 每个成功下载的视频会保存到系统相册 `Movies/X player` 并写入本地历史；单条失败不会中断后续链接，结束时汇总成功和失败数量。
-- 当前批量任务使用应用内单线程执行器，应用进程被系统终止时任务不会保证继续；正式发布版建议迁移到前台服务或 Android 用户发起的数据传输任务，并补充暂停/取消和逐项进度。
+单元测试覆盖链接提取、域名、数量上限、清晰度、取消统计和动图时序。编码测试在 /usr/bin 下存在 ffmpeg 和 ffprobe 时，生成三张测试图并检查两种输出的时间戳和总时长，其他环境会跳过该项。
+
+尚待真机验证的项目如下。
+
+- 分别使用授权的 X、B站、b23.tv 链接，检查清晰度、音画同步和相册可见性。
+- 验证 Pixiv 单图、多页首图、动图两种输出及受限作品的错误提示。Android 端编码依赖 youtubedl-android 0.18.1 中的原生程序和库目录。
+- 用混合队列检查通知、旋转屏幕、切换主题、暂停、取消、失败重试和中断恢复。
+- Android 7 至 9 检查存储权限允许和拒绝分支。Android 13 及以上检查关闭通知后的下载行为。

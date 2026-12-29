@@ -1,13 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:extractNativeLibs="true"
         android:allowBackup="false"
         android:label="tualo"
         android:icon="@drawable/tualo_icon"
         android:roundIcon="@drawable/tualo_icon"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -18,21 +22,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="x.com" />
-                <data android:scheme="https" android:host="www.x.com" />
-                <data android:scheme="https" android:host="twitter.com" />
-                <data android:scheme="https" android:host="www.twitter.com" />
-                <data android:scheme="https" android:host="bilibili.com" />
-                <data android:scheme="https" android:host="www.bilibili.com" />
-                <data android:scheme="https" android:host="m.bilibili.com" />
-                <data android:scheme="https" android:host="b23.tv" />
-                <data android:scheme="https" android:host="www.b23.tv" />
-                <data android:scheme="https" android:host="pixiv.net" />
-                <data android:scheme="https" android:host="www.pixiv.net" />
+                <data android:scheme="https" />
+                <data android:host="m.pixiv.net" />
+                <data android:host="mobile.twitter.com" />
+                <data android:host="x.com" />
+                <data android:host="www.x.com" />
+                <data android:host="twitter.com" />
+                <data android:host="www.twitter.com" />
+                <data android:host="bilibili.com" />
+                <data android:host="www.bilibili.com" />
+                <data android:host="m.bilibili.com" />
+                <data android:host="space.bilibili.com" />
+                <data android:host="b23.tv" />
+                <data android:host="www.b23.tv" />
+                <data android:host="pixiv.net" />
+                <data android:host="www.pixiv.net" />
             </intent-filter>
         </activity>
     </application>
