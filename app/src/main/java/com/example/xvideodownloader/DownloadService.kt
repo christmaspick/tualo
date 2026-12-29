@@ -16,6 +16,7 @@ data class State(val message: String, val busy: Boolean = false, val progress: I
 
 class DownloadService : Service() {
     companion object {
+        val preview = MutableLiveData<String?>()
         val state = MutableLiveData(State("粘贴链接或从其他应用分享，每行一条"))
         @Volatile
         var control = TransferControl()
@@ -156,6 +157,7 @@ class DownloadService : Service() {
                     }
                 control.checkPoint()
                 check(dir.isDirectory || dir.mkdirs()) { "无法写入临时目录" }
+                preview.postValue(null)
                 progress("正在处理 ${detectPlatform(url).label}")
                 fun save(media: Media) {
                     control.checkPoint()
@@ -222,6 +224,8 @@ class DownloadService : Service() {
                         addOption("--age-limit", "17")
                     addOption("--no-warnings")
                     addOption("--newline")
+                    addOption("--no-simulate")
+                    addOption("--print", "before_dl:cover=%(thumbnail)s")
                     addOption("--progress")
                     addOption("--continue")
                     addOption("--part")
@@ -231,6 +235,8 @@ class DownloadService : Service() {
                     addOption("-o", File(dir, "%(title).55s_%(id)s.%(ext)s").absolutePath)
                 }
             engine.execute(request, "tualo") { percent, eta, line ->
+                if (line.startsWith("cover="))
+                    line.removePrefix("cover=").takeIf(::validCover)?.let { preview.postValue(it) }
                 val p = if (percent >= 0) percent.toInt().coerceAtMost(100) else -1
                 val speed = Regex("""at\s+(\S+/s)""").find(line)?.groupValues?.get(1)
                 val text =

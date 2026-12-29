@@ -19,6 +19,7 @@ class PixivDownloader(
         val animated: Boolean,
         val count: Int,
         val original: String,
+        val preview: String,
     )
 
     private fun <T> read(address: String, action: (InputStream) -> T): T {
@@ -75,6 +76,7 @@ class PixivDownloader(
             body.getInt("illustType") == 2,
             body.optInt("pageCount", 1),
             body.optJSONObject("urls")?.optString("original").orEmpty(),
+            body.optJSONObject("urls")?.optString("regular").orEmpty(),
         )
     }
 
@@ -95,6 +97,7 @@ class PixivDownloader(
         save: (Media) -> Unit,
     ) {
         val work = inspect(link)
+        DownloadService.preview.postValue(work.preview.takeIf(::validCover))
         val id = work.id
         if (!work.animated) {
             val pages =

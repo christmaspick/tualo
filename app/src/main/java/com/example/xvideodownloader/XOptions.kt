@@ -85,6 +85,7 @@ internal fun publicPost(link: XLink, root: JSONObject, include: Boolean): XPost?
                 else -> return null
             }
         val item = JSONObject().put("type", kind).put("original_info", obj)
+        item.put("media_url_https", obj.optString("thumbnail_url"))
         if (kind == "photo") item.put("media_url_https", obj.optString("url"))
         else {
             val formats = obj.optJSONArray("formats") ?: JSONArray()

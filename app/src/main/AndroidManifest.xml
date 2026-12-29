@@ -21,7 +21,6 @@
                 <data android:scheme="com.example.xvideodownloader" android:host="oauth" android:path="/x" />
             </intent-filter>
         </activity>
-        <activity android:name=".ImageSearchActivity" android:exported="false" android:label="以图搜源" />
         <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

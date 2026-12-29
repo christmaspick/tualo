@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
-import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -19,12 +18,12 @@ import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.button.MaterialButton
 import java.net.URI
 
-class ImageSearchActivity : AppCompatActivity() {
-    private val model by lazy { ViewModelProvider(this)[SearchModel::class.java] }
-    private val vault by lazy { SearchKeys(this) }
+internal class SearchPane(private val host: AppCompatActivity) {
+    private val model by lazy { ViewModelProvider(host)[SearchModel::class.java] }
+    private val vault by lazy { SearchKeys(host) }
     private val dark
         get() =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            (host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
 
     private val ink
@@ -39,10 +38,10 @@ class ImageSearchActivity : AppCompatActivity() {
     private val panel
         get() = if (dark) Color.rgb(34, 43, 57) else Color.WHITE
 
-    private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
+    private fun dp(n: Int) = (host.resources.displayMetrics.density * n).toInt()
 
     private fun label(value: String, size: Int = 14, color: Int = ink) =
-        TextView(this).apply {
+        TextView(host).apply {
             text = value
             textSize = size.toFloat()
             setTextColor(color)
@@ -50,7 +49,7 @@ class ImageSearchActivity : AppCompatActivity() {
         }
 
     private fun action(value: String, primary: Boolean = false, onTap: () -> Unit) =
-        MaterialButton(this).apply {
+        MaterialButton(host).apply {
             text = value
             minWidth = 0
             cornerRadius = dp(12)
@@ -63,7 +62,7 @@ class ImageSearchActivity : AppCompatActivity() {
         }
 
     private fun line(vararg children: View) =
-        LinearLayout(this).apply {
+        LinearLayout(host).apply {
             gravity = Gravity.CENTER_VERTICAL
             children.forEach {
                 addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
@@ -71,11 +70,11 @@ class ImageSearchActivity : AppCompatActivity() {
         }
 
     private val pick =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) model.select(applicationContext.contentResolver, uri)
+        host.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) model.select(host.contentResolver, uri)
         }
     private val preview by lazy {
-        ImageView(this).apply {
+        ImageView(host).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "待搜索的图片"
         }
@@ -93,7 +92,7 @@ class ImageSearchActivity : AppCompatActivity() {
         }
     }
     private val progress by lazy {
-        ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
         }
     }
@@ -101,36 +100,25 @@ class ImageSearchActivity : AppCompatActivity() {
     private val results = Results()
     private var keys = emptyMap<String, String>()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    fun create(): View {
         keys =
             runCatching { vault.read() }
-                .onFailure { ErrorLog.add(this, "搜图 · 密钥", "无法读取已保存的密钥", it) }
+                .onFailure { ErrorLog.add(host, "搜图 · 密钥", "无法读取已保存的密钥", it) }
                 .getOrDefault(emptyMap())
         val list =
-            ListView(this).apply {
+            ListView(host).apply {
                 setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
                 dividerHeight = dp(8)
             }
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
-            !dark
-        ViewCompat.setOnApplyWindowInsetsListener(list) { v, w ->
-            val pad =
-                w.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-            v.setPadding(pad.left + dp(16), pad.top, pad.right + dp(16), pad.bottom)
-            w
-        }
+        list.setPadding(dp(16), 0, dp(16), dp(18))
+        list.clipToPadding = false
         val header =
-            LinearLayout(this).apply {
+            LinearLayout(host).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(8))
             }
         header.addView(
             line(
-                action("返回") { finish() },
                 label("以图搜源", 18).apply {
                     gravity = Gravity.CENTER
                     setTypeface(null, Typeface.BOLD)
@@ -143,7 +131,7 @@ class ImageSearchActivity : AppCompatActivity() {
         header.addView(label("搜索引擎", 16))
         Engine.entries.forEach { e ->
             val check =
-                CheckBox(this).apply {
+                CheckBox(host).apply {
                     isChecked = e in model.selected
                     setTextColor(ink)
                     setOnCheckedChangeListener { _, on ->
@@ -164,8 +152,8 @@ class ImageSearchActivity : AppCompatActivity() {
         list.setOnItemClickListener { _, _, position, _ ->
             results.items.getOrNull(position - list.headerViewsCount)?.let { open(it.hit.page) }
         }
-        setContentView(list)
-        model.state.observe(this, ::render)
+        model.state.observe(host, ::render)
+        return list
     }
 
     private fun refreshLabels() {
@@ -184,7 +172,7 @@ class ImageSearchActivity : AppCompatActivity() {
     private fun open(url: String) {
         val page = safeWeb(url) ?: return
         runCatching {
-                startActivity(
+                host.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(page))
                         .addCategory(Intent.CATEGORY_BROWSABLE)
                 )
@@ -192,11 +180,11 @@ class ImageSearchActivity : AppCompatActivity() {
             .onFailure { toast("没有可打开此链接的应用") }
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun toast(text: String) = Toast.makeText(host, text, Toast.LENGTH_LONG).show()
 
     private fun configure() {
         val content =
-            LinearLayout(this).apply {
+            LinearLayout(host).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), 0, dp(20), 0)
             }
@@ -207,7 +195,7 @@ class ImageSearchActivity : AppCompatActivity() {
             listOf("SerpApi", "SauceNAO").associateWith { name ->
                 content.addView(label(name, 15))
                 val field =
-                    EditText(this).apply {
+                    EditText(host).apply {
                         inputType =
                             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                         isSaveEnabled = false
@@ -226,9 +214,9 @@ class ImageSearchActivity : AppCompatActivity() {
                 )
                 field
             }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(host)
             .setTitle("搜索服务密钥")
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(ScrollView(host).apply { addView(content) })
             .setPositiveButton("保存") { _, _ ->
                 val updated = fields.mapValues { it.value.text.toString().trim() }
                 runCatching { vault.save(updated) }
@@ -241,7 +229,7 @@ class ImageSearchActivity : AppCompatActivity() {
                         refreshLabels()
                     }
                     .onFailure {
-                        ErrorLog.add(this, "搜图 · 密钥", "无法安全保存密钥", it)
+                        ErrorLog.add(host, "搜图 · 密钥", "无法安全保存密钥", it)
                         toast("无法安全保存密钥，请检查设备密钥库")
                     }
             }
@@ -264,7 +252,7 @@ class ImageSearchActivity : AppCompatActivity() {
             if (count > 0) "\n\nGoogle Lens / Bing 通过 SerpApi 上传一次图片，发起 $count 次查询，可能消耗付费额度。"
             else ""
         val names = selected.joinToString("、") { it.label }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(host)
             .setTitle("上传并搜索？")
             .setMessage("将向 $names 提交图片的 JPEG 副本。仅选择可分享的图片，第三方将按各自政策处理图片及网络信息。$fee")
             .setPositiveButton("确认搜索") { _, _ -> model.search(keys) }
@@ -319,7 +307,7 @@ class ImageSearchActivity : AppCompatActivity() {
             val match = items[position]
             val hit = match.hit
             val row =
-                LinearLayout(this@ImageSearchActivity).apply {
+                LinearLayout(host).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     setBackgroundColor(panel)
                     setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -327,14 +315,13 @@ class ImageSearchActivity : AppCompatActivity() {
             val thumb = state.previews[hit.thumb]
             if (thumb != null)
                 row.addView(
-                    ImageView(this@ImageSearchActivity).apply {
+                    ImageView(host).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setImageBitmap(thumb)
                     },
                     LinearLayout.LayoutParams(dp(94), dp(102)).apply { marginEnd = dp(12) },
                 )
-            val info =
-                LinearLayout(this@ImageSearchActivity).apply { orientation = LinearLayout.VERTICAL }
+            val info = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
             val score =
                 when {
                     hit.exact -> "引擎标记同图"

@@ -131,7 +131,7 @@ internal object XAccount {
         return control.interruptible({ active?.disconnect() }) {
             val url =
                 URL(
-                    "https://api.x.com/2/tweets/${link.id}?expansions=attachments.media_keys&media.fields=type,url,variants,width,height&tweet.fields=possibly_sensitive"
+                    "https://api.x.com/2/tweets/${link.id}?expansions=attachments.media_keys&media.fields=type,url,variants,width,height,preview_image_url&tweet.fields=possibly_sensitive"
                 )
             val c = url.openConnection() as HttpURLConnection
             active = c

@@ -23,6 +23,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.tabs.TabLayout
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.text.SimpleDateFormat
@@ -48,6 +49,8 @@ class MainActivity : AppCompatActivity() {
     private val panel
         get() = if (dark) Color.rgb(34, 43, 57) else Color.WHITE
 
+    private lateinit var tabs: TabLayout
+    private val activePreview by lazy { previewView(this, 180).apply { visibility = View.GONE } }
     private val input by lazy { EditText(this) }
     private val interval by lazy { EditText(this) }
     private val mediaPanel by lazy {
@@ -65,7 +68,32 @@ class MainActivity : AppCompatActivity() {
             val menu = item.menu()
             val spinner = Spinner(this)
             options(spinner, menu.values.toList())
-            mediaPanel.addView(label("第 ${item.index} 项 · ${item.kind}"))
+            item.previewUrl()?.let { address ->
+                val image = previewView(this, 156)
+                mediaPanel.addView(image)
+                displayPreview(image, address)
+            }
+            val title = label("第 ${item.index} 项 · ${item.kind}")
+            if (item.sources.any { it.extension == "mp4" }) {
+                mediaPanel.addView(
+                    row(
+                        title,
+                        button("▶ 预览") {
+                            val selected =
+                                menu.keys.elementAt(spinner.selectedItemPosition.coerceAtLeast(0))
+                            val source =
+                                runCatching {
+                                        item.select(selected, quality.selectedItem.toString())
+                                    }
+                                    .getOrNull()
+                            val video =
+                                source?.takeIf { it.extension == "mp4" }
+                                    ?: item.sources.first { it.extension == "mp4" }
+                            playPreview(this, video.url.toString().toUri())
+                        },
+                    )
+                )
+            } else mediaPanel.addView(title)
             mediaPanel.addView(spinner)
             mediaChoices[item.index] = spinner to menu.keys.toList()
         }
@@ -188,11 +216,17 @@ class MainActivity : AppCompatActivity() {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightStatusBars = !dark
+        // The three tools share one activity so switching tabs preserves their state.
         val scroll =
             ScrollView(this).apply {
                 setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
             }
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, windows ->
+        val shell =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
+            }
+        ViewCompat.setOnApplyWindowInsetsListener(shell) { view, windows ->
             val insets =
                 windows.getInsets(
                     WindowInsetsCompat.Type.systemBars() or
@@ -209,12 +243,9 @@ class MainActivity : AppCompatActivity() {
             }
         scroll.addView(body)
         val drawer = DrawerLayout(this)
-        drawer.addView(scroll, DrawerLayout.LayoutParams(-1, -1))
-        val menu =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label("tualo", 24).apply { paint.isFakeBoldText = true })
-            }
+        drawer.addView(shell, DrawerLayout.LayoutParams(-1, -1))
+        val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         val side =
             ScrollView(this).apply {
                 setBackgroundColor(panel)
@@ -243,10 +274,8 @@ class MainActivity : AppCompatActivity() {
                     .apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
             )
         }
-        item("首页") { scroll.smoothScrollTo(0, 0) }
         item("错误日志") { ErrorLog.show(this) }
         item("下载历史") { showHistory() }
-        item("以图搜源") { startActivity(Intent(this, ImageSearchActivity::class.java)) }
         item("平台与内容") { startActivity(Intent(this, AccountsActivity::class.java)) }
         item("设置与帮助") { settings() }
         val back =
@@ -267,25 +296,88 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        setContentView(drawer)
-        body.addView(
-            row(
-                button("☰  tualo") {
-                        androidx.core.view.WindowCompat.getInsetsController(window, scroll)
-                            .hide(WindowInsetsCompat.Type.ime())
-                        drawer.openDrawer(side)
-                    }
-                    .apply {
-                        contentDescription = "打开侧边栏"
-                        setPadding(0, 0, 0, 0)
-                        isAllCaps = false
-                        textSize = 15f
-                    },
-                button("搜图") { startActivity(Intent(this, ImageSearchActivity::class.java)) },
-                button("历史") { showHistory() },
-                button("设置") { settings() },
-            )
+        val top =
+            LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(panel)
+                elevation = dp(2).toFloat()
+            }
+        top.addView(
+            button("☰") {
+                    androidx.core.view.WindowCompat.getInsetsController(window, scroll)
+                        .hide(WindowInsetsCompat.Type.ime())
+                    drawer.openDrawer(side)
+                }
+                .apply {
+                    setPadding(0, 0, 0, 0)
+                    contentDescription = "打开侧边栏"
+                    textSize = 23f
+                },
+            LinearLayout.LayoutParams(dp(52), dp(56)),
         )
+        val pages = listOf<View>(scroll, SearchPane(this).create(), ConversionPane(this).create())
+        val frame = FrameLayout(this)
+        pages.forEachIndexed { i, v ->
+            v.isVisible = i == 0
+            frame.addView(v, FrameLayout.LayoutParams(-1, -1))
+        }
+        tabs =
+            TabLayout(this).apply {
+                tabMode = TabLayout.MODE_FIXED
+                setBackgroundColor(panel)
+                val accent = if (dark) Color.rgb(130, 191, 255) else Color.rgb(31, 103, 215)
+                setSelectedTabIndicatorColor(accent)
+                setTabTextColors(muted, accent)
+                listOf("下载", "搜图", "文件转换").forEach { addTab(newTab().setText(it)) }
+                addOnTabSelectedListener(
+                    object : TabLayout.OnTabSelectedListener {
+                        override fun onTabSelected(tab: TabLayout.Tab) {
+                            androidx.core.view.WindowCompat.getInsetsController(window, scroll)
+                                .hide(WindowInsetsCompat.Type.ime())
+                            pages.forEachIndexed { i, page ->
+                                page.animate().cancel()
+                                page.isVisible = i == tab.position
+                                if (page.isVisible) {
+                                    page.alpha = 0.35f
+                                    page.translationY = dp(9).toFloat()
+                                    page
+                                        .animate()
+                                        .alpha(1f)
+                                        .translationY(0f)
+                                        .setDuration(180)
+                                        .start()
+                                }
+                            }
+                        }
+
+                        override fun onTabUnselected(tab: TabLayout.Tab) {}
+
+                        override fun onTabReselected(tab: TabLayout.Tab) {
+                            when (val page = pages[tab.position]) {
+                                is ScrollView -> page.smoothScrollTo(0, 0)
+                                is ListView -> page.smoothScrollToPosition(0)
+                            }
+                        }
+                    }
+                )
+                getTabAt(saved?.getInt("tab") ?: 0)?.select()
+            }
+        top.addView(tabs, LinearLayout.LayoutParams(0, dp(56), 1f))
+        shell.addView(top)
+        shell.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(drawer)
+        body.addView(activePreview)
+        DownloadService.preview.observe(this) { source ->
+            activePreview.isVisible = source != null
+            activePreview.setOnClickListener(null)
+            activePreview.isClickable = false
+            if (source != null) {
+                displayPreview(activePreview, source)
+                if (source.startsWith("content://") && source.contains("/video/")) {
+                    activePreview.setOnClickListener { playPreview(this, source.toUri()) }
+                }
+            }
+        }
         body.addView(status.apply { gravity = Gravity.START })
         body.addView(bar)
         body.addView(controls)
@@ -302,8 +394,17 @@ class MainActivity : AppCompatActivity() {
                         InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                         InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(panel)
+                background =
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(panel)
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(
+                            dp(1),
+                            if (dark) Color.rgb(56, 73, 92) else Color.rgb(212, 225, 242),
+                        )
+                    }
                 doAfterTextChanged {
+                    activePreview.isVisible = false
                     showItems(null)
                     options(quality, defaults)
                     refreshButtons()
@@ -331,6 +432,10 @@ class MainActivity : AppCompatActivity() {
         lateinit var expand: MaterialButton
         expand =
             button("下载选项  ＋") {
+                android.transition.TransitionManager.beginDelayedTransition(
+                    body,
+                    android.transition.AutoTransition().setDuration(165),
+                )
                 advanced.isVisible = !advanced.isVisible
                 expand.text = if (advanced.isVisible) "下载选项  －" else "下载选项  ＋"
             }
@@ -374,10 +479,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        shared(intent)?.let { input.setText(it) }
+        shared(intent)?.let {
+            tabs.getTabAt(0)?.select()
+            input.setText(it)
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
+        out.putInt("tab", tabs.selectedTabPosition)
         out.putString("input", input.text.toString())
         out.putString("delay", interval.text.toString())
         out.putString("media", selection())
@@ -435,6 +544,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             var heights = listOf<Int>()
             var xPost: XPost? = null
+            var cover: String? = null
             val result =
                 try {
                     val post = lookupX(url)
@@ -444,6 +554,7 @@ class MainActivity : AppCompatActivity() {
                         State(post.summary)
                     } else if (detectPlatform(url) == Platform.PIXIV) {
                         val work = PixivDownloader(application).inspect(url)
+                        cover = work.preview
                         val type = if (work.animated) "动图" else "插画 · 共 ${work.count} 页"
                         State("${work.title} · $type")
                     } else {
@@ -461,6 +572,7 @@ class MainActivity : AppCompatActivity() {
                                 addOption("--no-warnings")
                             }
                         val data = JSONObject(engine.execute(request).out)
+                        cover = data.optString("thumbnail")
                         val formats = data.getJSONArray("formats")
                         heights =
                             (0 until formats.length())
@@ -486,6 +598,15 @@ class MainActivity : AppCompatActivity() {
                     render(State("链接已改变，请重新解析"))
                 else {
                     showItems(xPost)
+                    cover
+                        ?.takeIf { validCover(it) }
+                        ?.let {
+                            val img = previewView(this, 180)
+                            mediaPanel.addView(img)
+                            displayPreview(img, it)
+                        }
+                    mediaPanel.alpha = 0f
+                    mediaPanel.animate().alpha(1f).setDuration(220).start()
                     if (heights.isNotEmpty())
                         options(quality, listOf("自动") + heights.map { "${it}P" })
                     render(result)
@@ -663,6 +784,7 @@ class MainActivity : AppCompatActivity() {
                 box.addView(
                     button(title) {
                         dialog.dismiss()
+                        tabs.getTabAt(0)?.select()
                         input.setText(raw)
                         if (key == "failed_urls" && start.isEnabled) {
                             render(State("准备重试"))
@@ -674,22 +796,62 @@ class MainActivity : AppCompatActivity() {
         if (entries.isEmpty()) box.addView(label("暂无下载记录"))
         val list = ListView(this)
         list.adapter =
-            ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                entries.map {
+            object : BaseAdapter() {
+                override fun getCount() = entries.size
+
+                override fun getItem(position: Int) = entries[position]
+
+                override fun getItemId(position: Int) = position.toLong()
+
+                override fun getView(
+                    position: Int,
+                    convertView: View?,
+                    parent: android.view.ViewGroup,
+                ): View {
+                    val entry = entries[position]
+                    val row =
+                        convertView as? LinearLayout
+                            ?: LinearLayout(this@MainActivity).apply {
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(0, dp(9), 0, dp(9))
+                                addView(
+                                    previewView(this@MainActivity, 72),
+                                    LinearLayout.LayoutParams(dp(88), dp(72)),
+                                )
+                                addView(
+                                    label("", 13).apply {
+                                        maxLines = 5
+                                        ellipsize = android.text.TextUtils.TruncateAt.END
+                                    },
+                                    LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                        marginStart = dp(10)
+                                    },
+                                )
+                            }
+                    displayPreview(row.getChildAt(0) as ImageView, entry.optString("uri"))
                     val size =
-                        android.text.format.Formatter.formatFileSize(this, it.optLong("bytes"))
-                    "${it.optString("title")}\n${it.optString("platform")} · ${it.optString("quality")} · $size\n${date.format(Date(it.optLong("time")))}"
-                },
-            )
+                        android.text.format.Formatter.formatFileSize(
+                            this@MainActivity,
+                            entry.optLong("bytes"),
+                        )
+                    (row.getChildAt(1) as TextView).text =
+                        "${entry.optString("title")}\n${entry.optString("platform")} · ${entry.optString("quality")} · $size\n${date.format(Date(entry.optLong("time")))}"
+                    return row
+                }
+            }
         list.setOnItemClickListener { _, _, i, _ ->
             val item = entries[i]
             val uri = item.getString("uri").toUri()
+            val video =
+                runCatching { contentResolver.getType(uri)?.startsWith("video/") == true }
+                    .getOrDefault(false)
+            val actions = mutableListOf("打开文件", "填入来源链接", "删除记录")
+            if (video) actions.add(0, "▶ 播放预览")
             AlertDialog.Builder(this)
                 .setTitle(item.optString("title"))
-                .setItems(arrayOf("打开文件", "填入来源链接", "删除记录")) { _, choice ->
-                    when (choice) {
+                .setItems(actions.toTypedArray()) { _, choice ->
+                    when (choice - if (video) 1 else 0) {
+                        -1 -> playPreview(this, uri)
                         0 ->
                             runCatching {
                                     startActivity(
@@ -707,6 +869,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                         1 -> {
                             dialog.dismiss()
+                            tabs.getTabAt(0)?.select()
                             input.setText(item.optString("url"))
                         }
                         else -> {

@@ -62,6 +62,7 @@ fun Context.publish(media: Media, url: String, control: TransferControl) {
         throw e
     }
     History(this).add(url, media.title, media.quality, file.length(), uri.toString())
+    DownloadService.preview.postValue(uri.toString())
 }
 
 class History(context: Context) {

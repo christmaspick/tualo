@@ -55,24 +55,41 @@ fun encodeArgs(output: String): List<String> {
 }
 
 // Generate the palette per frame to avoid buffering the entire clip on mobile.
-internal fun gifArgs(input: String, output: String) =
-    listOf(
-        "-nostdin",
-        "-v",
-        "error",
-        "-filter_complex_threads",
-        "1",
-        "-i",
-        input,
-        "-an",
-        "-filter_complex",
-        "[0:v]split[a][b];[a]palettegen=stats_mode=single:reserve_transparent=0[p];[b][p]paletteuse=new=1:dither=sierra2_4a",
-        "-vsync",
-        "vfr",
-        "-loop",
-        "0",
-        output,
-    )
+internal fun gifArgs(
+    input: String,
+    output: String,
+    maxSide: Int = 0,
+    local: Boolean = false,
+): List<String> {
+    require(maxSide in listOf(0, 320, 480, 640, 720, 1080))
+    val scale =
+        if (maxSide == 0) ""
+        else
+            "scale='min(iw,$maxSide)':'min(ih,$maxSide)':force_original_aspect_ratio=decrease:flags=lanczos,"
+    val restrict =
+        if (local)
+            listOf(
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov,matroska,webm,avi,flv,mpeg,mpegts,asf,ogg,m4v,h264,hevc",
+            )
+        else emptyList()
+    return listOf("-nostdin", "-v", "error", "-filter_complex_threads", "1") +
+        restrict +
+        listOf(
+            "-i",
+            input,
+            "-an",
+            "-filter_complex",
+            "[0:v:0]${scale}split[a][b];[a]palettegen=stats_mode=single:reserve_transparent=0[p];[b][p]paletteuse=new=1:dither=sierra2_4a",
+            "-vsync",
+            "vfr",
+            "-loop",
+            "0",
+            output,
+        )
+}
 
 internal fun checkGif(file: java.io.File) {
     val header =

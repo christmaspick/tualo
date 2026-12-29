@@ -59,6 +59,7 @@ internal data class XItem(
     val sources: List<XSource>,
     val animated: Boolean = false,
     val dimensions: String = "",
+    val cover: String = "",
 ) {
     val video
         get() = animated || sources.first().extension == "mp4"
@@ -113,6 +114,7 @@ internal data class XPost(val id: String, val items: List<XItem>) {
             val name = "X_${id}_${item.index}"
             val file = File(dir, "$name.${source.extension}")
             val marker = File(dir, "$name.saved")
+            DownloadService.preview.postValue(item.previewUrl())
             val key = transferKey(source.url.toString(), item.kind)
             if (marker.isFile && marker.readText() == key) return@forEachIndexed
             val convert = item.animated && source.extension == "mp4"
@@ -216,6 +218,7 @@ internal fun parseX(link: XLink, data: JSONObject): XPost? {
                     obj.optString("type") == "animated_gif" ||
                         sources.any { it.url.path.startsWith("/tweet_video/") },
                     if (w > 0 && h > 0) "$w × $h" else "",
+                    obj.optString("media_url_https"),
                 )
             )
         }
