@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
@@ -10,9 +9,8 @@ android {
         applicationId = "com.example.xvideodownloader"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
-        versionNameSuffix = "-phase3"
+        versionCode = 3
+        versionName = "1.2.0"
     }
     splits {
         abi {
@@ -23,12 +21,25 @@ android {
         }
     }
     packaging { jniLibs.useLegacyPackaging = true }
-    buildTypes { release { isMinifyEnabled = false } }
+    val signingPath = providers.environmentVariable("TUALO_KEYSTORE").orNull
+    if (signingPath != null) {
+        signingConfigs.create("localRelease") {
+            storeFile = file(signingPath)
+            storePassword = providers.environmentVariable("TUALO_STORE_PASSWORD").get()
+            keyAlias = "tualo"
+            keyPassword = storePassword
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (signingPath != null) signingConfig = signingConfigs.getByName("localRelease")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {

@@ -4,6 +4,7 @@ import android.app.*
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.lifecycle.MutableLiveData
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -11,19 +12,15 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import kotlin.concurrent.thread
 
-data class State(
-    val message: String,
-    val icon: String = "idle",
-    val busy: Boolean = false,
-    val progress: Int = -1,
-    val batch: Boolean = false,
-)
+data class State(val message: String, val busy: Boolean = false, val progress: Int = -1)
 
 class DownloadService : Service() {
     companion object {
         val state = MutableLiveData(State("粘贴链接或从其他应用分享，每行一条"))
-        @Volatile var paused = false
-        @Volatile var cancelled = false
+        @Volatile
+        var control = TransferControl()
+            private set
+
         private const val CHANNEL = "downloads"
     }
 
@@ -71,13 +68,12 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
         running = true
-        paused = false
-        cancelled = false
+        control = TransferControl { update(State(it, true)) }
         if (Build.VERSION.SDK_INT >= 26)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "下载进度", NotificationManager.IMPORTANCE_LOW)
             )
-        val initial = State("准备下载", "downloading", true, batch = urls.size > 1)
+        val initial = State("准备下载", true)
         startForeground(42, notice(initial))
         state.value = initial
         val quality = intent.getStringExtra("quality") ?: "自动"
@@ -88,10 +84,11 @@ class DownloadService : Service() {
                 try {
                     runQueue(urls, quality, animation, interval)
                 } catch (e: Exception) {
-                    State("任务中断：${e.message}", "error")
+                    State("任务中断：${e.message}")
                 }
             android.os.Handler(mainLooper).post {
                 running = false
+                control = TransferControl()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 state.value = result
@@ -101,7 +98,7 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        cancelled = true
+        control.cancel()
         stopSelf()
     }
 
@@ -116,50 +113,60 @@ class DownloadService : Service() {
         var firstError = ""
         var completed = 0
         var last = ""
-        val dir = File(cacheDir, "current_download")
+        val root = File(noBackupFilesDir, "transfers")
+        check(root.isDirectory || root.mkdirs()) { "无法创建下载目录" }
+        // Only unfinished work survives a restart. Expire abandoned fragments after a week.
+        root
+            .listFiles()
+            ?.filter { System.currentTimeMillis() - it.lastModified() > 7L * 86400000 }
+            ?.forEach { it.deleteRecursively() }
         fun checkpoint(index: Int) {
-            prefs
-                .edit()
-                .putString("pending", urls.drop(index).joinToString("\n"))
-                .putString("active_failures", failed.joinToString("\n"))
-                .commit()
+            prefs.edit(commit = true) {
+                putString("pending", urls.drop(index).joinToString("\n"))
+                    .putString("active_failures", failed.joinToString("\n"))
+                    .putString("resume_quality", quality)
+                    .putString("resume_animation", animation)
+                    .putInt("resume_interval", interval)
+            }
         }
         checkpoint(0)
         for ((i, url) in urls.withIndex()) {
-            var remaining = if (i > 0) interval * 1000 else 0
-            while (!cancelled && (paused || remaining > 0)) {
-                if (paused) {
-                    update(State("已暂停 · 已处理 $i/${urls.size}", "paused", true, batch = true))
-                    Thread.sleep(250)
-                } else {
-                    update(State("下一项将在 ${(remaining+999)/1000} 秒后开始", "batch", true, batch = true))
-                    Thread.sleep(250)
-                    remaining -= 250
-                }
-            }
-            if (cancelled) break
+            val pixiv = detectPlatform(url) == Platform.PIXIV
+            val dir = File(root, transferKey(url, if (pixiv) animation else quality))
             val prefix = if (batch) "${i+1}/${urls.size} · " else ""
             fun progress(text: String, p: Int = -1) {
-                val suffix = if (cancelled) " · 本项结束后取消" else if (paused) " · 本项结束后暂停" else ""
-                update(State(prefix + text + suffix, "downloading", true, p, batch))
+                if (!control.paused && !control.cancelled) update(State(prefix + text, true, p))
             }
             try {
-                check(dir.deleteRecursively() && dir.mkdirs()) { "无法创建临时目录" }
+                if (i > 0)
+                    for (tick in interval * 4 downTo 1) {
+                        control.checkPoint()
+                        if (tick % 4 == 0) progress("下一项将在 ${tick/4} 秒后开始")
+                        Thread.sleep(250)
+                    }
+                control.checkPoint()
+                check(dir.isDirectory || dir.mkdirs()) { "无法写入临时目录" }
                 progress("正在处理 ${detectPlatform(url).label}")
-                FFmpeg.getInstance().init(application)
-                val media =
-                    if (detectPlatform(url) == Platform.PIXIV) {
-                        PixivDownloader(this).download(url, dir, animation) { progress(it) }
-                    } else video(url, dir, quality, ::progress)
-                progress("正在保存到相册")
-                publish(media, url)
-                last = media.title + " · " + media.quality
-            } catch (e: Exception) {
-                failed += url
-                if (firstError.isBlank())
-                    firstError = "第 ${i+1} 项：${e.message?.takeLast(200) ?: "下载失败"}"
-            } finally {
+                fun save(media: Media) {
+                    control.checkPoint()
+                    progress("正在保存到相册 · ${media.quality}")
+                    publish(media, url, control)
+                    last = media.title + " · " + media.quality
+                }
+                if (pixiv)
+                    PixivDownloader(this, control).download(url, dir, animation, ::progress, ::save)
+                else {
+                    FFmpeg.getInstance().init(application)
+                    save(video(url, dir, quality, ::progress))
+                }
                 dir.deleteRecursively()
+            } catch (e: Exception) {
+                if (control.cancelled) {
+                    dir.deleteRecursively()
+                    break
+                }
+                failed += url
+                if (firstError.isBlank()) firstError = "第 ${i+1} 项：${downloadError(e.message)}"
             }
             completed = i + 1
             checkpoint(completed)
@@ -167,17 +174,16 @@ class DownloadService : Service() {
         val result = queueResult(urls, completed, failed)
         val done = result.success
         val skipped = result.skipped.size
-        val editor = prefs.edit().remove("pending").remove("active_failures")
-        if (batch || failed.isNotEmpty() || prefs.getString("failed_urls", "") == urls.first())
-            editor.putString("failed_urls", failed.joinToString("\n"))
-        editor.putString("skipped", result.skipped.joinToString("\n")).commit()
+        prefs.edit(commit = true) {
+            remove("pending").remove("active_failures")
+            if (batch || failed.isNotEmpty() || prefs.getString("failed_urls", "") == urls.first())
+                putString("failed_urls", failed.joinToString("\n"))
+            putString("skipped", result.skipped.joinToString("\n"))
+        }
         val summary =
             if (!batch && done == 1) "已保存到相册 · $last"
             else "成功 $done · 失败 ${failed.size} · 已取消 $skipped"
-        return State(
-            listOf(summary, firstError).filter { it.isNotBlank() }.joinToString("\n"),
-            if (failed.isNotEmpty()) "error" else if (skipped > 0) "idle" else "success",
-        )
+        return State(listOf(summary, firstError).filter { it.isNotBlank() }.joinToString("\n"))
     }
 
     private fun video(
@@ -188,32 +194,40 @@ class DownloadService : Service() {
     ): Media {
         val engine = YoutubeDL.getInstance()
         engine.init(application)
-        val request =
-            YoutubeDLRequest(url).apply {
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--newline")
-                addOption("--progress")
-                addOption("-f", formatFor(quality))
-                addOption("--merge-output-format", "mp4")
-                addOption("-o", File(dir, "%(title).55s_%(id)s.%(ext)s").absolutePath)
+        return control.interruptible({ engine.destroyProcessById("tualo") }) {
+            val request =
+                YoutubeDLRequest(url).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--newline")
+                    addOption("--progress")
+                    addOption("--continue")
+                    addOption("--part")
+                    addOption("--abort-on-unavailable-fragments")
+                    addOption("-f", formatFor(quality))
+                    addOption("--merge-output-format", "mp4")
+                    addOption("-o", File(dir, "%(title).55s_%(id)s.%(ext)s").absolutePath)
+                }
+            engine.execute(request, "tualo") { percent, eta, line ->
+                val p = if (percent >= 0) percent.toInt().coerceAtMost(100) else -1
+                val speed = Regex("""at\s+(\S+/s)""").find(line)?.groupValues?.get(1)
+                val text =
+                    listOfNotNull(
+                            if (p < 0) "正在处理视频" else "下载中 $p%",
+                            speed,
+                            if (eta > 0) "剩余约 $eta 秒" else null,
+                        )
+                        .joinToString(" · ")
+                report(text, p)
             }
-        engine.execute(request, "tualo") { percent, eta, line ->
-            val p = if (percent >= 0) percent.toInt().coerceAtMost(100) else -1
-            val speed = Regex("""at\s+(\S+/s)""").find(line)?.groupValues?.get(1)
-            val text =
-                listOfNotNull(
-                        if (p < 0) "正在处理视频" else "下载中 $p%",
-                        speed,
-                        if (eta > 0) "剩余约 $eta 秒" else null,
-                    )
-                    .joinToString(" · ")
-            report(text, p)
+            val file =
+                dir.listFiles()
+                    ?.filter {
+                        !it.nameWithoutExtension.endsWith(".temp") &&
+                            it.extension.lowercase() in listOf("mp4", "webm", "mkv", "m4v")
+                    }
+                    ?.singleOrNull() ?: error("未获得完整的视频文件")
+            Media(file, file.nameWithoutExtension, quality)
         }
-        val file =
-            dir.listFiles()
-                ?.filter { it.extension.lowercase() in listOf("mp4", "webm", "mkv", "m4v") }
-                ?.singleOrNull() ?: error("未获得完整的视频文件")
-        return Media(file, file.nameWithoutExtension, quality)
     }
 }

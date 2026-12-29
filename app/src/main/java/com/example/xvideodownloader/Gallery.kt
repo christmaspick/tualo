@@ -4,13 +4,14 @@ import android.content.*
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.edit
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class Media(val file: File, val title: String, val quality: String)
 
-fun Context.publish(media: Media, url: String) {
+fun Context.publish(media: Media, url: String, control: TransferControl) {
     val file = media.file
     require(file.length() > 0) { "文件为空" }
     val mime =
@@ -50,7 +51,7 @@ fun Context.publish(media: Media, url: String) {
     val uri = contentResolver.insert(collection, values) ?: error("无法创建相册文件")
     try {
         contentResolver.openOutputStream(uri)?.use { out ->
-            file.inputStream().use { it.copyTo(out) }
+            file.inputStream().use { control.copy(it, out) }
         } ?: error("无法写入相册")
         if (Build.VERSION.SDK_INT >= 29) {
             val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
@@ -115,11 +116,9 @@ class History(context: Context) {
         }
 
     private fun write(list: List<JSONObject>) {
-        prefs
-            .edit()
-            .putString("history_json", JSONArray(list.take(500)).toString())
-            .remove("items")
-            .apply()
+        prefs.edit {
+            putString("history_json", JSONArray(list.take(500)).toString()).remove("items")
+        }
     }
 
     fun add(url: String, title: String, q: String, size: Long, uri: String) =

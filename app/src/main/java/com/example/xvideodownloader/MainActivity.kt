@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -15,8 +14,11 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.yausername.youtubedl_android.YoutubeDL
@@ -49,37 +51,41 @@ class MainActivity : AppCompatActivity() {
     private val quality by lazy { Spinner(this) }
     private val animation by lazy { Spinner(this) }
     private val status by lazy { label("", 14) }
-    private val mascot by lazy { ImageView(this) }
-    private val gif by lazy { GifMascotView(this) }
     private val bar by lazy { ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal) }
-    private val start by lazy { button("下载到相册") { submit() } }
+    private val start by lazy { button("下载到相册", primary = true) { submit() } }
     private val parse by lazy { button("解析作品") { inspect() } }
     private val pause by lazy {
         button("暂停") {
-            DownloadService.paused = !DownloadService.paused
-            status.text = if (DownloadService.paused) "当前项完成后暂停" else "继续下载"
+            DownloadService.control.toggle()
             refreshButtons()
         }
     }
     private val cancel by lazy {
-        button("取消剩余") {
-            DownloadService.cancelled = true
-            DownloadService.paused = false
-            status.text = "当前项完成后停止"
+        button("取消下载") {
+            DownloadService.control.cancel()
             refreshButtons()
         }
     }
     private val controls by lazy { row(pause, cancel) }
     private val restore by lazy {
-        button("恢复上次中断的链接") {
+        button("恢复中断任务") {
             val raw =
                 listOf("active_failures", "pending").joinToString("\n") {
                     prefs.getString(it, "").orEmpty()
                 }
             input.setText(raw.trim())
-            status.text = "已填入中断的链接，请检查后下载"
+            val q = prefs.getString("resume_quality", "自动") ?: "自动"
+            val choices = (defaults + q).distinct()
+            options(quality, choices)
+            quality.setSelection(choices.indexOf(q))
+            animation.setSelection(
+                if (prefs.getString("resume_animation", "MP4") == "GIF") 1 else 0
+            )
+            interval.setText(String.format(Locale.ROOT, "%d", prefs.getInt("resume_interval", 5)))
+            submit()
         }
     }
+    private var advancedPanel: View? = null
     private var inspecting = false
     private var pending: Intent? = null
     private val defaults = listOf("自动", "1080P", "720P", "480P", "360P")
@@ -94,9 +100,20 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(6), 0, dp(6))
         }
 
-    private fun button(value: String, action: () -> Unit) =
+    private fun button(value: String, primary: Boolean = false, action: () -> Unit) =
         MaterialButton(this).apply {
             text = value
+            if (!primary) {
+                backgroundTintList = android.content.res.ColorStateList.valueOf(panel)
+                setTextColor(
+                    android.content.res.ColorStateList(
+                        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                        intArrayOf(muted, ink),
+                    )
+                )
+            }
+            cornerRadius = dp(12)
+            elevation = 0f
             minWidth = 0
             setOnClickListener { action() }
         }
@@ -161,13 +178,11 @@ class MainActivity : AppCompatActivity() {
                 button("设置") { settings() },
             )
         )
-        body.addView(mascot, LinearLayout.LayoutParams(-1, dp(98)))
-        body.addView(gif, LinearLayout.LayoutParams(-1, dp(98)))
-        body.addView(status.apply { gravity = Gravity.CENTER })
+        body.addView(status.apply { gravity = Gravity.START })
         body.addView(bar)
         body.addView(controls)
         body.addView(restore)
-        body.addView(label("作品链接", 18))
+
         body.addView(
             input.apply {
                 hint = "X、Bilibili 或 Pixiv，可批量粘贴"
@@ -198,11 +213,25 @@ class MainActivity : AppCompatActivity() {
                 button("清空") { input.text.clear() },
             )
         )
-        body.addView(row(label("视频画质上限"), label("Pixiv 动图格式")))
+        val advanced =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+            }
+        lateinit var expand: MaterialButton
+        expand =
+            button("下载选项  ＋") {
+                advanced.isVisible = !advanced.isVisible
+                expand.text = if (advanced.isVisible) "下载选项  －" else "下载选项  ＋"
+            }
+        body.addView(expand)
+        body.addView(advanced)
+        advancedPanel = advanced
+        advanced.addView(row(label("视频画质上限"), label("Pixiv 动图格式")))
         options(quality, defaults)
         options(animation, listOf("MP4", "GIF"))
-        body.addView(row(quality, animation))
-        body.addView(
+        advanced.addView(row(quality, animation))
+        advanced.addView(
             row(
                 label("批量间隔（秒）"),
                 interval.apply {
@@ -213,11 +242,14 @@ class MainActivity : AppCompatActivity() {
             )
         )
         body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
-        body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。多页插画仅保存第一页。", 13, muted))
+        body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
         input.setText(saved?.getString("input") ?: shared(intent))
         animation.setSelection(saved?.getInt("anim") ?: prefs.getInt("anim", 0))
         quality.setSelection(defaults.indexOf(saved?.getString("quality")).coerceAtLeast(0))
-        pending = saved?.getParcelable("pending")
+        pending =
+            saved?.let {
+                androidx.core.os.BundleCompat.getParcelable(it, "pending", Intent::class.java)
+            }
         DownloadService.state.observe(this) { render(it) }
     }
 
@@ -247,10 +279,10 @@ class MainActivity : AppCompatActivity() {
         start.isEnabled = !state.busy && !inspecting && pending == null
         parse.isEnabled = start.isEnabled
         start.text = if (state.busy) "正在下载…" else "下载到相册"
-        pause.text = if (DownloadService.paused) "继续" else "暂停"
-        pause.isEnabled = !DownloadService.cancelled
-        cancel.isEnabled = !DownloadService.cancelled
-        controls.visibility = if (state.batch) View.VISIBLE else View.GONE
+        pause.text = if (DownloadService.control.paused) "继续" else "暂停"
+        pause.isEnabled = !DownloadService.control.cancelled
+        cancel.isEnabled = !DownloadService.control.cancelled
+        controls.visibility = if (state.busy) View.VISIBLE else View.GONE
         restore.visibility =
             if (
                 !state.busy &&
@@ -264,41 +296,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun render(s: State) {
         status.text = s.message
-        bar.visibility = if (s.busy) View.VISIBLE else View.GONE
+        bar.isVisible = s.busy && !DownloadService.control.paused
         bar.isIndeterminate = s.progress < 0
         if (s.progress >= 0) bar.progress = s.progress
-        gif.visibility = if (s.icon == "downloading") View.VISIBLE else View.GONE
-        mascot.visibility = if (gif.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        mascot.setImageResource(
-            when (s.icon) {
-                "error" -> R.drawable.mascot_error
-                "success" -> R.drawable.mascot_success
-                "paused" -> R.drawable.mascot_paused
-                "link" -> R.drawable.mascot_link
-                "retry" -> R.drawable.mascot_retry
-                "batch" -> R.drawable.mascot_batch
-                else -> R.drawable.mascot_idle
-            }
-        )
         refreshButtons()
     }
 
     private fun valid(): List<String>? =
         runCatching { links(input.text.toString()) }
             .getOrElse {
-                render(State(it.message.orEmpty(), "error"))
+                render(State(it.message.orEmpty()))
                 null
             }
 
     private fun inspect() {
         val urls = valid() ?: return
         if (urls.size > 1) {
-            status.text = "已识别 ${urls.size} 条不同链接，下载时将逐一解析"
+            status.text = getString(R.string.batch_count, urls.size)
             return
         }
         val url = urls.first()
         inspecting = true
-        render(State("正在读取作品…", "link", true))
+        render(State("正在读取作品…", true))
         thread {
             var heights = listOf<Int>()
             val result =
@@ -306,7 +325,7 @@ class MainActivity : AppCompatActivity() {
                     if (detectPlatform(url) == Platform.PIXIV) {
                         val work = PixivDownloader(application).inspect(url)
                         val type = if (work.animated) "动图" else "插画 · 共 ${work.count} 页"
-                        State("${work.title} · $type", "success")
+                        State("${work.title} · $type")
                     } else {
                         val engine = YoutubeDL.getInstance()
                         engine.init(application)
@@ -324,10 +343,10 @@ class MainActivity : AppCompatActivity() {
                                 .filter { it > 0 }
                                 .distinct()
                                 .sortedDescending()
-                        State(data.optString("title", "解析成功"), "success")
+                        State(data.optString("title", "解析成功"))
                     }
                 } catch (e: Exception) {
-                    State("解析失败：${e.message?.takeLast(180)}", "error")
+                    State("解析失败：${downloadError(e.message)}")
                 }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -347,6 +366,7 @@ class MainActivity : AppCompatActivity() {
         val urls = valid() ?: return
         val seconds = interval.text.toString().toIntOrNull()
         if (seconds == null || seconds !in 0..3600) {
+            if (advancedPanel?.isVisible == false) advancedPanel?.isVisible = true
             interval.error = "请输入 0 到 3600"
             return
         }
@@ -374,7 +394,7 @@ class MainActivity : AppCompatActivity() {
             permission != null &&
                 checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
         ) {
-            if (Build.VERSION.SDK_INT >= 33) prefs.edit().putBoolean("asked", true).apply()
+            if (Build.VERSION.SDK_INT >= 33) prefs.edit { putBoolean("asked", true) }
             requestPermissions(arrayOf(permission), 42)
         } else launch()
     }
@@ -391,7 +411,7 @@ class MainActivity : AppCompatActivity() {
                 results.firstOrNull() != PackageManager.PERMISSION_GRANTED
         ) {
             pending = null
-            render(State("此系统需要存储权限才能保存到相册", "error"))
+            render(State("此系统需要存储权限才能保存到相册"))
         } else launch()
     }
 
@@ -403,7 +423,7 @@ class MainActivity : AppCompatActivity() {
             parse.isEnabled = false
             ContextCompat.startForegroundService(this, task)
         } catch (e: Exception) {
-            render(State("无法启动下载：${e.message}", "error"))
+            render(State("无法启动下载：${e.message}"))
         }
     }
 
@@ -420,7 +440,7 @@ class MainActivity : AppCompatActivity() {
                                 arrayOf("跟随系统", "浅色", "深色"),
                                 modes.indexOf(appearance.getString("mode", "system")),
                             ) { dialog, index ->
-                                appearance.edit().putString("mode", modes[index]).apply()
+                                appearance.edit { putString("mode", modes[index]) }
                                 dialog.dismiss()
                                 applyTheme()
                             }
@@ -445,7 +465,7 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("使用说明")
                             .setMessage(
-                                "仅保存有权下载的公开内容。每批最多 100 条，可直接下载。画质选项为上限，自动模式优先最高可用画质。\n\n暂停与取消在当前作品完成后生效。进程中断后可重新提交剩余链接，当前文件从头下载。删除历史不会删除相册文件。"
+                                "仅保存有权下载的公开内容。每批最多 100 条，可直接下载。画质选项为上限，自动模式优先最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
                             )
                             .setPositiveButton("知道了", null)
                             .show()
@@ -483,7 +503,7 @@ class MainActivity : AppCompatActivity() {
                         dialog.dismiss()
                         input.setText(raw)
                         if (key == "failed_urls" && start.isEnabled) {
-                            render(State("准备重试", "retry"))
+                            render(State("准备重试"))
                             submit()
                         } else Toast.makeText(this, "链接已填入首页", Toast.LENGTH_SHORT).show()
                     }
@@ -503,7 +523,7 @@ class MainActivity : AppCompatActivity() {
             )
         list.setOnItemClickListener { _, _, i, _ ->
             val item = entries[i]
-            val uri = Uri.parse(item.getString("uri"))
+            val uri = item.getString("uri").toUri()
             AlertDialog.Builder(this)
                 .setTitle(item.optString("title"))
                 .setItems(arrayOf("打开文件", "填入来源链接", "删除记录")) { _, choice ->
@@ -537,37 +557,5 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(list, LinearLayout.LayoutParams(-1, dp(350)))
         dialog.show()
-    }
-}
-
-class GifMascotView(context: android.content.Context) : View(context) {
-    private val movie: android.graphics.Movie? =
-        try {
-            context.resources
-                .openRawResource(com.example.xvideodownloader.R.raw.mascot_animation)
-                .use { android.graphics.Movie.decodeStream(it) }
-        } catch (_: Exception) {
-            null
-        }
-    private val paint =
-        android.graphics.Paint(
-            android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
-        )
-    private var started = 0L
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        val m = movie ?: return
-        if (started == 0L) started = android.os.SystemClock.uptimeMillis()
-        val duration = if (m.duration() > 0) m.duration() else 960
-        val rel = ((android.os.SystemClock.uptimeMillis() - started) % duration).toInt()
-        m.setTime(rel)
-        val scale = minOf(width.toFloat() / m.width(), height.toFloat() / m.height())
-        val save = canvas.save()
-        canvas.translate((width - m.width() * scale) / 2f, (height - m.height() * scale) / 2f)
-        canvas.scale(scale, scale)
-        m.draw(canvas, 0f, 0f, paint)
-        canvas.restoreToCount(save)
-        if (isShown) postInvalidateDelayed(40)
     }
 }

@@ -68,3 +68,18 @@ fun queueResult(urls: List<String>, completed: Int, failed: List<String>): Queue
     require(completed in failed.size..urls.size)
     return QueueResult(completed - failed.size, failed.toList(), urls.drop(completed))
 }
+
+fun downloadError(message: String?): String {
+    val text = message.orEmpty().trim()
+    return when {
+        text.isEmpty() -> "请检查链接和网络后重试"
+        Regex("(?i)HTTP(?: Error)? 429|too many requests").containsMatchIn(text) ->
+            "平台请求过于频繁，请稍后重试或调大批量间隔"
+        Regex("(?i)geo.?restricted|not available in your (country|region)|地区限制")
+            .containsMatchIn(text) -> "平台未在当前地区提供此作品"
+        Regex("(?i)HTTP(?: Error)? 40[13]|sign.?in|log.?in|cookies|premium|members.only|会员|登录")
+            .containsMatchIn(text) -> "平台拒绝访问或需要授权，请在官方应用确认访问权限"
+        text.contains("Requested format is not available", true) -> "没有符合要求的画质，请选择自动后重试"
+        else -> text.takeLast(180)
+    }
+}
