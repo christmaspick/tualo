@@ -1,15 +1,15 @@
-# tualo 1.3.4
+# tualo 1.3.5
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.3.4 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/7264168c36cd16c49f7de1279c8b2932e305dee4/tualo-1.3.4-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/7264168c36cd16c49f7de1279c8b2932e305dee4.zip)
+**[下载 1.3.5 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/a8c95fbd8c0d2e276897a38344883cf2bf1e8e97/tualo-1.3.5-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/a8c95fbd8c0d2e276897a38344883cf2bf1e8e97.zip)
 
 请先登录有仓库权限的 GitHub 账号。主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.3.3 调试版升级，请使用同签名的 1.3.4 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.3.4 调试版升级，请使用同签名的 1.3.5 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
 
 ## 错误日志
@@ -39,12 +39,17 @@ Google Lens 和 Bing 共用一次 [SerpApi 上传](https://serpapi.com/image)，
 侧边栏的「包含平台允许的敏感内容」默认开启。它只控制应用对已标记作品的筛选，不会修改账号年龄或替代平台认证。关闭时会过滤明确标记的作品，不能识别所有未分级内容。
 
 - **Pixiv**。点「打开 Pixiv 官网登录」，在官网完成登录并确认浏览设置，回到 www.pixiv.net 后点「使用此会话」。应用内网页会保存登录状态。原生请求只向官网的作品、分页和动图信息接口附加匹配的会话，不向图片 CDN 发送登录信息。此功能不读取手机外部浏览器。登录过期时请重新登录。
-- **X**。不配置即可继续使用公开模式。如需用户授权，在 X 开发者平台创建 OAuth 2.0 原生公共客户端，登记回调地址 `com.example.xvideodownloader://oauth/x`，将 Client ID 填入应用并在浏览器授权。无需输入客户端密钥。应用使用 PKCE，请求 tweet.read、users.read 和 offline.access。令牌在本机通过 Android Keystore 加密保存。授权后解析和下载优先调用 X API v2，可能分别消耗付费额度。授权或额度出错时，可清除本机授权切回公开模式。
+- **可选的 X 公开解析**。在「平台与内容」勾选「优先使用 FxTwitter 解析公开 X 帖子」。默认关闭。启用后每次解析或下载都会先向 api.fxtwitter.com 发送帖子编号，服务能看到 IP 地址，不携带 X 授权信息。媒体文件只接受 X 的图片与视频 CDN 链接。未获取媒体时继续尝试已有接口。
+- **X**。不配置即可继续使用公开模式。如需用户授权，在 X 开发者平台创建 OAuth 2.0 原生公共客户端，登记回调地址 `com.example.xvideodownloader://oauth/x`，将 Client ID 填入应用并在浏览器授权。无需输入客户端密钥。应用使用 PKCE，请求 tweet.read、users.read 和 offline.access。令牌在本机通过 Android Keystore 加密保存。未开启第三方解析时，授权后优先调用 X API v2，可能分别消耗付费额度。授权或额度出错时，可清除本机授权切回公开模式。
 - 要退出，可在同一页清除本机授权或会话。清除本机数据不会撤销服务器端授权，如需彻底撤销，请在平台官网管理已连接应用和登录设备。相册与下载历史不会随退出清除。
 
 ## 下载功能
 
-1.3.4 支持从 X 帖子按顺序保存公开图片、MP4 视频和以视频形式提供的动图。完整帖子链接解析全部可用媒体，链接末尾带 /photo/1 或 /video/2 时选取指定项。使用内置 yt-dlp 扩展读取媒体列表，必要时查询 X 的公开嵌入接口，视频卡片等交给原视频解析器。X 要求登录或年龄验证的帖子仍受平台权限限制。
+粘贴单条 X 链接，点「解析作品」即可按项选择视频的实际分辨率，或选择原图、大图、中图和小图。图片档位为最长边上限，由服务器决定实际尺寸。可跳过不需要的项目。未逐项选择时默认原图，普通视频沿用画质上限。
+
+X 动图优先直接保存源站提供的 GIF。仅提供 MP4 的动图按所选分辨率转成循环 GIF，默认选最高画质。使用逐帧调色板和抖动，不主动缩放或抽帧。受 GIF 颜色和时间精度限制，转换无法还原上传前的文件。普通视频不转 GIF。Pixiv 帧动画默认合成 GIF，也可在下载选项切换 MP4。
+
+完整帖子链接解析全部可用媒体，链接末尾带 /photo/1 或 /video/2 时选取指定项。使用内置 yt-dlp 扩展读取媒体列表，必要时查询 X 的公开嵌入接口，视频卡片等交给原视频解析器。X 要求登录或年龄验证的帖子仍受平台权限限制。
 
 在首页点击「设置 → 关于」查看当前版本、构建号和版本类型。版本信息由 app/build.gradle.kts 在构建时生成。
 

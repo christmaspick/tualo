@@ -102,7 +102,7 @@ fun transferKey(vararg parts: String): String =
         .joinToString("") { "%02x".format(it) }
 
 fun pageName(id: String, index: Int, count: Int, extension: String): String {
-    require(index in 0 until count && extension in listOf("jpeg", "jpg", "png", "webp"))
+    require(index in 0 until count && extension in listOf("jpeg", "jpg", "png", "webp", "gif"))
     val suffix =
         if (count == 1) "" else "_p${(index+1).toString().padStart(count.toString().length,'0')}"
     return "Pixiv_$id$suffix.$extension"

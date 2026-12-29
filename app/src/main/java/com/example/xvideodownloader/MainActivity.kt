@@ -50,6 +50,41 @@ class MainActivity : AppCompatActivity() {
 
     private val input by lazy { EditText(this) }
     private val interval by lazy { EditText(this) }
+    private val mediaPanel by lazy {
+        LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    }
+    private val mediaChoices = mutableMapOf<Int, Pair<Spinner, List<String>>>()
+    private var restoredChoices = ""
+
+    private fun showItems(post: XPost?) {
+        mediaPanel.removeAllViews()
+        mediaChoices.clear()
+        restoredChoices = ""
+        if (post == null) return
+        post.items.forEach { item ->
+            val menu = item.menu()
+            val spinner = Spinner(this)
+            options(spinner, menu.values.toList())
+            mediaPanel.addView(label("第 ${item.index} 项 · ${item.kind}"))
+            mediaPanel.addView(spinner)
+            mediaChoices[item.index] = spinner to menu.keys.toList()
+        }
+        if (post.items.any { it.animated && it.sources.none { s -> s.extension == "gif" } })
+            mediaPanel.addView(label("X 仅提供视频源，将按所选分辨率转换为 GIF。", 13, muted))
+    }
+
+    private fun selection(): String {
+        if (mediaChoices.isEmpty()) return restoredChoices
+        val json = JSONObject()
+        mediaChoices.forEach { (index, pair) ->
+            json.put(
+                index.toString(),
+                pair.second[pair.first.selectedItemPosition.coerceAtLeast(0)],
+            )
+        }
+        return json.toString()
+    }
+
     private val quality by lazy { Spinner(this) }
     private val animation by lazy { Spinner(this) }
     private val status by lazy { label("", 14) }
@@ -76,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.getString(it, "").orEmpty()
                 }
             input.setText(raw.trim())
+            restoredChoices = prefs.getString("resume_media", "").orEmpty()
             val q = prefs.getString("resume_quality", "自动") ?: "自动"
             val choices = (defaults + q).distinct()
             options(quality, choices)
@@ -268,6 +304,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 setBackgroundColor(panel)
                 doAfterTextChanged {
+                    showItems(null)
                     options(quality, defaults)
                     refreshButtons()
                 }
@@ -285,6 +322,7 @@ class MainActivity : AppCompatActivity() {
                 button("清空") { input.text.clear() },
             )
         )
+        body.addView(mediaPanel)
         val advanced =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -316,7 +354,9 @@ class MainActivity : AppCompatActivity() {
         body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
         body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
         input.setText(saved?.getString("input") ?: shared(intent))
-        animation.setSelection(saved?.getInt("anim") ?: prefs.getInt("anim", 0))
+        restoredChoices = saved?.getString("media").orEmpty()
+        if (restoredChoices.isNotBlank()) mediaPanel.addView(label("已保留逐项画质，重新解析可修改。"))
+        animation.setSelection(saved?.getInt("anim") ?: prefs.getInt("anim135", 1))
         quality.setSelection(defaults.indexOf(saved?.getString("quality")).coerceAtLeast(0))
         pending =
             saved?.let {
@@ -340,6 +380,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(out: Bundle) {
         out.putString("input", input.text.toString())
         out.putString("delay", interval.text.toString())
+        out.putString("media", selection())
         out.putString("quality", quality.selectedItem?.toString())
         out.putInt("anim", animation.selectedItemPosition)
         out.putParcelable("pending", pending)
@@ -393,10 +434,12 @@ class MainActivity : AppCompatActivity() {
         render(State("正在读取作品…", true))
         thread {
             var heights = listOf<Int>()
+            var xPost: XPost? = null
             val result =
                 try {
                     val post = lookupX(url)
                     if (post != null) {
+                        xPost = post
                         heights = post.heights
                         State(post.summary)
                     } else if (detectPlatform(url) == Platform.PIXIV) {
@@ -442,6 +485,7 @@ class MainActivity : AppCompatActivity() {
                 if (runCatching { links(input.text.toString()) }.getOrNull() != urls)
                     render(State("链接已改变，请重新解析"))
                 else {
+                    showItems(xPost)
                     if (heights.isNotEmpty())
                         options(quality, listOf("自动") + heights.map { "${it}P" })
                     render(result)
@@ -452,6 +496,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun submit() {
         val urls = valid() ?: return
+        if (
+            mediaChoices.isNotEmpty() &&
+                mediaChoices.values.all { (spinner, keys) ->
+                    keys.getOrNull(spinner.selectedItemPosition) == "skip"
+                }
+        ) {
+            render(State("请至少选择一项媒体"))
+            return
+        }
         val seconds = interval.text.toString().toIntOrNull()
         if (seconds == null || seconds !in 0..3600) {
             if (advancedPanel?.isVisible == false) advancedPanel?.isVisible = true
@@ -462,12 +515,13 @@ class MainActivity : AppCompatActivity() {
         prefs
             .edit()
             .putInt("interval", seconds)
-            .putInt("anim", animation.selectedItemPosition)
+            .putInt("anim135", animation.selectedItemPosition)
             .apply()
         pending =
             Intent(this, DownloadService::class.java).apply {
                 putStringArrayListExtra("urls", ArrayList(urls))
                 putExtra("quality", quality.selectedItem.toString())
+                putExtra("media", selection())
                 putExtra("animation", animation.selectedItem.toString())
                 putExtra("interval", seconds)
             }

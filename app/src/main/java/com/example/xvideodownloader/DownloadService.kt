@@ -77,12 +77,13 @@ class DownloadService : Service() {
         startForeground(42, notice(initial))
         state.value = initial
         val quality = intent.getStringExtra("quality") ?: "自动"
-        val animation = intent.getStringExtra("animation") ?: "MP4"
+        val animation = intent.getStringExtra("animation") ?: "GIF"
+        val choices = intent.getStringExtra("media").orEmpty()
         val interval = intent.getIntExtra("interval", 5).coerceIn(0, 3600)
         thread(name = "tualo-download") {
             val result =
                 try {
-                    runQueue(urls, quality, animation, interval)
+                    runQueue(urls, quality, animation, interval, choices)
                 } catch (e: Exception) {
                     ErrorLog.add(this, "下载队列", downloadError(e.message), e)
                     State("任务中断：${e.message}")
@@ -109,6 +110,7 @@ class DownloadService : Service() {
         quality: String,
         animation: String,
         interval: Int,
+        choices: String,
     ): State {
         val batch = urls.size > 1
         val failed = mutableListOf<String>()
@@ -127,6 +129,7 @@ class DownloadService : Service() {
                 putString("pending", urls.drop(index).joinToString("\n"))
                     .putString("active_failures", failed.joinToString("\n"))
                     .putString("resume_quality", quality)
+                    .putString("resume_media", choices)
                     .putString("resume_animation", animation)
                     .putInt("resume_interval", interval)
             }
@@ -134,7 +137,12 @@ class DownloadService : Service() {
         checkpoint(0)
         for ((i, url) in urls.withIndex()) {
             val pixiv = detectPlatform(url) == Platform.PIXIV
-            val dir = File(root, transferKey(url, if (pixiv) animation else quality))
+            val dir =
+                File(
+                    root,
+                    if (choices.isNotBlank()) transferKey(url, quality, choices)
+                    else transferKey(url, if (pixiv) animation else quality),
+                )
             val prefix = if (batch) "${i+1}/${urls.size} · " else ""
             fun progress(text: String, p: Int = -1) {
                 if (!control.paused && !control.cancelled) update(State(prefix + text, true, p))
@@ -156,7 +164,9 @@ class DownloadService : Service() {
                     last = media.title + " · " + media.quality
                 }
                 val post = lookupX(url, control)
-                if (post != null) post.download(dir, quality, control, ::progress, ::save)
+                if (post != null)
+                    post.download(this, dir, quality, choices, control, ::progress, ::save)
+                else if (choices.isNotBlank()) error("媒体列表不可用，请重新解析后选择画质")
                 else if (pixiv)
                     PixivDownloader(this, control).download(url, dir, animation, ::progress, ::save)
                 else {

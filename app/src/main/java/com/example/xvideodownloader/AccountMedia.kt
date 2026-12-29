@@ -35,9 +35,14 @@ internal fun xApiPost(link: XLink, response: JSONObject, include: Boolean): XPos
     val items = JSONArray()
     for (i in 0 until keys.length()) {
         val obj = byKey[keys.optString(i)] ?: return null
-        val item = JSONObject().put("type", obj.optString("type"))
+        val item = JSONObject().put("type", obj.optString("type")).put("original_info", obj)
         if (obj.optString("type") == "photo") item.put("media_url_https", obj.optString("url"))
-        else item.put("video_info", JSONObject().put("variants", obj.optJSONArray("variants")))
+        else {
+            val variants = obj.optJSONArray("variants") ?: JSONArray()
+            if (obj.optString("type") == "animated_gif" && obj.has("url"))
+                variants.put(JSONObject().put("url", obj.optString("url")))
+            item.put("video_info", JSONObject().put("variants", variants))
+        }
         items.put(item)
     }
     return parseX(link, JSONObject().put("id_str", link.id).put("mediaDetails", items))

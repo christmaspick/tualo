@@ -54,12 +54,22 @@ internal data class XSource(
     val rate: Long = 0,
 )
 
-internal data class XItem(val index: Int, val sources: List<XSource>) {
+internal data class XItem(
+    val index: Int,
+    val sources: List<XSource>,
+    val animated: Boolean = false,
+    val dimensions: String = "",
+) {
     val video
-        get() = sources.first().extension == "mp4"
+        get() = animated || sources.first().extension == "mp4"
 
     fun choose(quality: String): XSource {
-        val limit = quality.removeSuffix("P").toIntOrNull()
+        sources
+            .firstOrNull { it.extension == "gif" }
+            ?.let {
+                return it
+            }
+        val limit = if (animated) null else quality.removeSuffix("P").toIntOrNull()
         return sources
             .filter { !video || limit == null || it.height in 1..limit }
             .maxWithOrNull(compareBy<XSource> { it.height }.thenBy { it.rate })
@@ -76,42 +86,57 @@ internal data class XPost(val id: String, val items: List<XItem>) {
                 .filter { limit ->
                     limit > 0 &&
                         items.all { item ->
-                            !item.video || item.sources.any { it.height in 1..limit }
+                            !item.video ||
+                                item.animated ||
+                                item.sources.any { it.height in 1..limit }
                         }
                 }
                 .distinct()
                 .sortedDescending()
 
     val summary
-        get() = "X · 视频 ${items.count { it.video }} 个 · 图片 ${items.count { !it.video }} 张"
+        get() =
+            "X · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
 
     fun download(
+        context: Context,
         dir: File,
         quality: String,
+        choices: String,
         control: TransferControl,
         report: (String, Int) -> Unit,
         save: (Media) -> Unit,
     ) {
-        val selected = items.map { it.choose(quality) }
-        items.forEachIndexed { i, item ->
+        val selected = selection(choices, quality)
+        selected.forEachIndexed { i, (item, source) ->
             control.checkPoint()
-            val source = selected[i]
             val name = "X_${id}_${item.index}"
             val file = File(dir, "$name.${source.extension}")
             val marker = File(dir, "$name.saved")
-            val key = transferKey(source.url.path)
+            val key = transferKey(source.url.toString(), item.kind)
             if (marker.isFile && marker.readText() == key) return@forEachIndexed
+            val convert = item.animated && source.extension == "mp4"
             val label =
                 when {
-                    !item.video -> "图片"
-                    source.height > 0 -> "视频 ${source.height}P"
-                    else -> "视频"
-                } + " ${i+1}/${items.size}"
+                    source.extension == "gif" -> "原始 GIF"
+                    convert -> "GIF · ${source.resolution}（转换）"
+                    item.video -> "视频 · ${source.resolution}"
+                    else -> imageSizes[source.url.query?.substringAfter("name=")] ?: "原图"
+                } + " ${i+1}/${selected.size}"
             report(label, -1)
             fetchFile(source.url, file, control) { report("$label · $it%", it) }
-            save(Media(file, name, label))
+            if (source.extension == "gif") checkGif(file)
+            val output =
+                if (convert) {
+                    report("正在按原分辨率转换 GIF", -1)
+                    val gif = File(dir, "$name.gif")
+                    encodeAnimation(context, control, gif, gifArgs(file.name, gif.name))
+                    gif
+                } else file
+            save(Media(output, name, label))
             marker.writeText(key)
             file.delete()
+            if (convert) output.delete()
         }
     }
 }
@@ -127,14 +152,15 @@ private fun cdn(raw: String, host: String): URL? {
 private fun photo(raw: String): XSource? {
     val url = cdn(raw, "pbs.twimg.com") ?: return null
     val match =
-        Regex("""/media/([\w-]+)(?:\.(jpe?g|png|webp))?""").matchEntire(url.path) ?: return null
+        Regex("""/media/([\w-]+)(?:\.(jpe?g|png|webp|gif))?""").matchEntire(url.path) ?: return null
     val ext =
         match.groupValues[2].ifEmpty {
-            Regex("""(?:^|&)format=(jpe?g|png|webp)(?:&|$)""")
+            Regex("""(?:^|&)format=(jpe?g|png|webp|gif)(?:&|$)""")
                 .find(url.query.orEmpty())
                 ?.groupValues
                 ?.get(1) ?: return null
         }
+    if (ext == "gif") return XSource(url, ext)
     return XSource(
         URL("https://pbs.twimg.com/media/${match.groupValues[1]}?format=$ext&name=orig"),
         ext,
@@ -170,12 +196,28 @@ internal fun parseX(link: XLink, data: JSONObject): XPost? {
                         obj.optJSONObject("video_info")
                             ?.optJSONArray("variants")
                             ?.objects()
-                            ?.mapNotNull(::variant)
+                            ?.mapNotNull { v ->
+                                if (obj.optString("type") == "animated_gif")
+                                    photo(v.optString("url"))?.takeIf { it.extension == "gif" }
+                                        ?: variant(v)
+                                else variant(v)
+                            }
                             .orEmpty()
                     else -> return null
                 }
             if (sources.isEmpty()) return null
-            items.add(XItem(i + 1, sources))
+            val info = obj.optJSONObject("original_info")
+            val w = info?.optInt("width") ?: 0
+            val h = info?.optInt("height") ?: 0
+            items.add(
+                XItem(
+                    i + 1,
+                    sources,
+                    obj.optString("type") == "animated_gif" ||
+                        sources.any { it.url.path.startsWith("/tweet_video/") },
+                    if (w > 0 && h > 0) "$w × $h" else "",
+                )
+            )
         }
     }
     val chosen = items.filter { link.index == null || it.index == link.index }
@@ -204,6 +246,10 @@ private fun installExtractor(context: Context): File {
 
 internal fun Context.lookupX(url: String, control: TransferControl = TransferControl()): XPost? {
     val link = XLink.parse(url) ?: return null
+    if (platformPrefs.getBoolean("publicX", false))
+        lookupEmbed(link, control, true)?.let {
+            return it
+        }
     XAccount.lookup(this, link, control)?.let {
         return it
     }
@@ -245,14 +291,20 @@ internal fun Context.lookupX(url: String, control: TransferControl = TransferCon
 }
 
 // Leave unsupported cards and HLS streams to the standard video extractor.
-private fun Context.lookupEmbed(link: XLink, control: TransferControl): XPost? {
+private fun Context.lookupEmbed(
+    link: XLink,
+    control: TransferControl,
+    publicApi: Boolean = false,
+): XPost? {
     var active: HttpURLConnection? = null
     return control.interruptible({ active?.disconnect() }) {
         try {
             val address =
-                URL(
-                    "https://cdn.syndication.twimg.com/tweet-result?id=${link.id}&lang=en&token=${embedDigits(link.id)}"
-                )
+                if (publicApi) URL("https://api.fxtwitter.com/i/status/${link.id}")
+                else
+                    URL(
+                        "https://cdn.syndication.twimg.com/tweet-result?id=${link.id}&lang=en&token=${embedDigits(link.id)}"
+                    )
             val c = address.openConnection() as HttpURLConnection
             active = c
             c.connectTimeout = 6000
@@ -271,6 +323,7 @@ private fun Context.lookupEmbed(link: XLink, control: TransferControl): XPost? {
                     }
                     JSONObject(result.toString())
                 }
+            if (publicApi) return@interruptible publicPost(link, json, includeSensitive)
             checkLabel(json.optBoolean("possibly_sensitive"), includeSensitive)
             parseX(link, json)
         } catch (_: java.io.IOException) {

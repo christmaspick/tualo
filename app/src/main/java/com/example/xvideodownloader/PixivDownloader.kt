@@ -186,32 +186,9 @@ class PixivDownloader(
                     timeline.mapIndexed { i, obj -> names.getValue(i) to obj.getInt("delay") }
                 )
             )
-        com.yausername.ffmpeg.FFmpeg.getInstance().init(context.applicationContext)
         report("正在合成 $format · ${names.size} 帧", -1)
         val output = File(dir, "Pixiv_$id.${format.lowercase()}")
-        val bin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        var running: Process? = null
-        control.interruptible({ running?.destroy() }) {
-            output.delete()
-            val process =
-                ProcessBuilder(listOf(bin.path) + encodeArgs(output.name))
-                    .directory(dir)
-                    .apply {
-                        environment()["LD_LIBRARY_PATH"] =
-                            listOf("ffmpeg", "python").joinToString(":") {
-                                File(
-                                        context.noBackupFilesDir,
-                                        "youtubedl-android/packages/$it/usr/lib",
-                                    )
-                                    .path
-                            } + ":" + context.applicationInfo.nativeLibraryDir
-                        redirectErrorStream(true)
-                    }
-                    .start()
-            running = process
-            val log = process.inputStream.bufferedReader().use { it.readText() }
-            check(process.waitFor() == 0 && output.length() > 0) { "动图编码失败 ${log.takeLast(180)}" }
-        }
+        encodeAnimation(context, control, output, encodeArgs(output.name))
         save(Media(output, work.title, format))
     }
 }

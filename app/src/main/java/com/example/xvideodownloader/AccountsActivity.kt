@@ -98,6 +98,16 @@ class AccountsActivity : AppCompatActivity() {
             }
         )
         note("此偏好仅适用于有明确分级标记的 X 和 Pixiv 作品。账号年龄与可见范围由平台决定。仅下载有权保存的作品。")
+        body.addView(
+            CheckBox(this).apply {
+                text = "优先使用 FxTwitter 解析公开 X 帖子"
+                isChecked = platformPrefs.getBoolean("publicX", false)
+                setOnCheckedChangeListener { _, enabled ->
+                    platformPrefs.edit { putBoolean("publicX", enabled) }
+                }
+            }
+        )
+        note("开启后会将每条 X 帖子的编号发送到 api.fxtwitter.com，第三方也能看到你的 IP。不会附带账号凭据。媒体从 X 下载，解析失败时继续尝试原有方式。")
         val connected =
             runCatching { SearchKeys(this, true).read().containsKey("access") }.getOrDefault(false)
         note(
