@@ -69,7 +69,7 @@ class PixivDownloader(
                 body.optInt("pageCount", 1) == 1 &&
                 body.optJSONObject("urls")?.optString("original")?.startsWith("https://") != true
         )
-            error("Pixiv 未提供原图，请在「平台与内容」登录并确认账号的年龄验证和浏览设置")
+            error("Pixiv 未提供原图，请在「设置 → 内容」登录并确认账号的年龄验证和浏览设置")
         return Work(
             id,
             body.optString("title", "Pixiv_$id"),

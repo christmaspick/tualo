@@ -18,7 +18,7 @@ internal fun pixivApi(address: String): Boolean {
 }
 
 internal fun checkLabel(marked: Boolean, include: Boolean) {
-    check(!marked || include) { "此作品带有敏感内容标记，可在侧边栏「平台与内容」修改偏好" }
+    check(!marked || include) { "此作品带有敏感内容标记，可在「设置 → 内容」修改偏好" }
 }
 
 internal fun xApiPost(link: XLink, response: JSONObject, include: Boolean): XPost? {

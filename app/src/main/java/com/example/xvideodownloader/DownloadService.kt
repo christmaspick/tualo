@@ -149,6 +149,8 @@ class DownloadService : Service() {
                                 quality
                             else BEST_QUALITY,
                         )
+                    else if (detectPlatform(url) == Platform.BILIBILI)
+                        transferKey("bili-v2", url, quality)
                     else if (choices.isNotBlank()) transferKey(url, quality, choices)
                     else transferKey(url, if (pixiv) animation else quality),
                 )
@@ -182,7 +184,7 @@ class DownloadService : Service() {
                         quality,
                         choices,
                         control,
-                        { label, percent -> progress("${post.provider} · $label", percent) },
+                        { label, percent -> progress("X · $label", percent) },
                         ::save,
                     )
                 } else if (pixiv && choices.isBlank())
@@ -206,8 +208,17 @@ class DownloadService : Service() {
                         },
                     ) {
                         check(choices.isBlank()) { "媒体列表不可用，请重新解析后选择画质" }
-                        FFmpeg.getInstance().init(application)
-                        save(video(url, target, dir, quality, ::progress))
+                        val media =
+                            withBiliFallback(url, control) { fallback ->
+                                if (!fallback) FFmpeg.getInstance().init(application)
+                                else progress("正在尝试 B 站备用 MP4 线路")
+                                val output =
+                                    if (fallback)
+                                        File(dir, "html5").apply { check(isDirectory || mkdirs()) }
+                                    else dir
+                                video(url, target, output, quality, ::progress, fallback)
+                            }
+                        save(media)
                     }
                 }
                 dir.deleteRecursively()
@@ -256,6 +267,7 @@ class DownloadService : Service() {
         dir: File,
         quality: String,
         report: (String, Int) -> Unit,
+        fallback: Boolean,
     ): Media {
         val engine = YoutubeDL.getInstance()
         engine.init(application)
@@ -264,6 +276,17 @@ class DownloadService : Service() {
                 application.videoRequest(url, target).apply {
                     addOption("--no-playlist")
                     if (target?.platform == Platform.TIKTOK) addOption("--check-formats")
+                    if (detectPlatform(url) == Platform.BILIBILI) {
+                        addOption("--check-formats")
+                        if (fallback)
+                            addOption(
+                                "--extractor-args",
+                                "bilibili:single_mp4=${biliQuality(quality)}",
+                            )
+                        addOption("--http-chunk-size", "1M")
+                        addOption("--retries", "3")
+                        addOption("--retry-sleep", "http:linear=1:3")
+                    }
                     if (detectPlatform(url) == Platform.X && !application.includeSensitive)
                         addOption("--age-limit", "17")
                     addOption("--no-warnings")
@@ -293,12 +316,8 @@ class DownloadService : Service() {
                 report(text, p)
             }
             val file =
-                dir.listFiles()
-                    ?.filter {
-                        !it.nameWithoutExtension.endsWith(".temp") &&
-                            it.extension.lowercase() in listOf("mp4", "webm", "mkv", "m4v")
-                    }
-                    ?.singleOrNull() ?: error("未获得完整的视频文件")
+                dir.listFiles()?.filter { isCompletedVideo(it.name) }?.singleOrNull()
+                    ?: error("未获得完整的视频文件")
             Media(file, file.nameWithoutExtension, videoSize(file) ?: quality)
         }
     }

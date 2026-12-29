@@ -30,7 +30,7 @@ import java.util.*
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
+open class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("download_history", MODE_PRIVATE) }
     private val appearance by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
     private val history by lazy { History(this) }
@@ -140,7 +140,8 @@ class MainActivity : AppCompatActivity() {
     private val animation by lazy { Spinner(this) }
     private val status by lazy { label("", 14) }
     private val bar by lazy { ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal) }
-    private val start by lazy { button("下载到相册", primary = true) { submit() } }
+    private val start by lazy { button("粘贴并下载", primary = true) { pasteAndDownload() } }
+    private val current by lazy { button("下载输入栏中的链接") { if (start.isEnabled) submit() } }
     private val parse by lazy { button("解析作品") { inspect() } }
     private val pause by lazy {
         button("暂停") {
@@ -298,11 +299,10 @@ class MainActivity : AppCompatActivity() {
                     .apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
             )
         }
-        item("错误日志") { ErrorLog.show(this) }
+        item("日志") { ErrorLog.show(this) }
         item("下载历史") { showHistory() }
-        item("平台与内容") { startActivity(Intent(this, AccountsActivity::class.java)) }
-        item("设置与帮助") { settings() }
-        item("关于与更新") { showAbout() }
+        item("设置") { settings() }
+        item("软件更新") { showAbout() }
         val back =
             object : OnBackPressedCallback(false) {
                 override fun handleOnBackPressed() {
@@ -430,6 +430,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 doAfterTextChanged { text ->
+                    current.isVisible = !text.isNullOrBlank()
                     val first = sharedUrls(text ?: "").firstOrNull()
                     val platform = first?.let(::detectPlatform)
                     supported.text =
@@ -447,15 +448,15 @@ class MainActivity : AppCompatActivity() {
         body.addView(
             row(
                 button("粘贴") {
-                    val clip =
-                        getSystemService(android.content.ClipboardManager::class.java).primaryClip
-                    if (clip != null && clip.itemCount > 0)
-                        input.setText(clip.getItemAt(0).coerceToText(this))
+                    val value = clipboardText()
+                    if (value.isNotBlank()) input.setText(value)
+                    else render(State("剪贴板为空，请先复制作品链接"))
                 },
                 parse,
                 button("清空") { input.text.clear() },
             )
         )
+        body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
         body.addView(supported)
         body.addView(mediaPanel)
         val advanced =
@@ -490,8 +491,7 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         )
-        body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
-        body.addView(label("X 默认使用 FxTwitter，失败时切换 VxTwitter。帖子编号会发送给所用服务，可在「平台与内容」关闭。", 12, muted))
+        body.addView(current)
         body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
         input.setText(saved?.getString("input") ?: shared(intent))
         restoredChoices = saved?.getString("media").orEmpty()
@@ -503,6 +503,7 @@ class MainActivity : AppCompatActivity() {
                 androidx.core.os.BundleCompat.getParcelable(it, "pending", Intent::class.java)
             }
         DownloadService.state.observe(this) { render(it) }
+        if (saved?.getBoolean("settings_open") == true) settings()
         AppUpdates.status.observe(this) { update ->
             if (
                 update.ready != null &&
@@ -514,7 +515,12 @@ class MainActivity : AppCompatActivity() {
                 showAbout()
             }
         }
-        if (saved == null && prefs.getBoolean("check_on_start", false)) AppUpdates.checkNow(this)
+        if (
+            saved == null &&
+                this !is WidgetDownloadActivity &&
+                prefs.getBoolean("check_on_start", false)
+        )
+            AppUpdates.checkNow(this)
     }
 
     private fun shared(i: Intent) =
@@ -533,6 +539,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) {
+        out.putBoolean("settings_open", settingsDialog?.isShowing == true)
         out.putInt("tab", tabs.selectedTabPosition)
         out.putString("input", input.text.toString())
         out.putString("delay", interval.text.toString())
@@ -546,8 +553,9 @@ class MainActivity : AppCompatActivity() {
     private fun refreshButtons() {
         val state = DownloadService.state.value ?: return
         start.isEnabled = !state.busy && !inspecting && pending == null
+        current.isEnabled = start.isEnabled
         parse.isEnabled = start.isEnabled
-        start.text = if (state.busy) "正在下载…" else "下载到相册"
+        start.text = if (state.busy) "正在下载…" else "粘贴并下载"
         pause.text = if (DownloadService.control.paused) "继续" else "暂停"
         pause.isEnabled = !DownloadService.control.cancelled
         cancel.isEnabled = !DownloadService.control.cancelled
@@ -569,6 +577,32 @@ class MainActivity : AppCompatActivity() {
         bar.isIndeterminate = s.progress < 0
         if (s.progress >= 0) bar.progress = s.progress
         refreshButtons()
+    }
+
+    private fun clipboardText(): String =
+        runCatching {
+                val clip =
+                    getSystemService(android.content.ClipboardManager::class.java).primaryClip
+                if (clip == null || clip.itemCount == 0) ""
+                else clip.getItemAt(0).text?.toString().orEmpty()
+            }
+            .getOrDefault("")
+
+    protected fun pasteAndDownload() {
+        tabs.getTabAt(0)?.select()
+        if (!start.isEnabled || DownloadService.state.value?.busy == true) {
+            Toast.makeText(this, "当前任务进行中，请稍后再试", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val raw = clipboardText()
+        val urls =
+            runCatching { clipboardLinks(raw) }
+                .getOrElse {
+                    render(State(it.message ?: "请先复制作品链接"))
+                    return
+                }
+        input.setText(urls.joinToString("\n"))
+        submit()
     }
 
     private fun valid(): List<String>? =
@@ -617,18 +651,26 @@ class MainActivity : AppCompatActivity() {
                         ) {
                             val engine = YoutubeDL.getInstance()
                             engine.init(application)
-                            val request =
-                                application.videoRequest(url, target).apply {
-                                    addOption("--dump-single-json")
-                                    addOption("--no-playlist")
-                                    if (
-                                        detectPlatform(url) == Platform.X &&
-                                            !application.includeSensitive
-                                    )
-                                        addOption("--age-limit", "17")
-                                    addOption("--no-warnings")
+                            val data =
+                                withBiliFallback(url, TransferControl()) { fallback ->
+                                    val request =
+                                        application.videoRequest(url, target).apply {
+                                            if (fallback)
+                                                addOption(
+                                                    "--extractor-args",
+                                                    "bilibili:single_mp4=80",
+                                                )
+                                            addOption("--dump-single-json")
+                                            addOption("--no-playlist")
+                                            if (
+                                                detectPlatform(url) == Platform.X &&
+                                                    !application.includeSensitive
+                                            )
+                                                addOption("--age-limit", "17")
+                                            addOption("--no-warnings")
+                                        }
+                                    videoDetails(engine.execute(request).out)
                                 }
-                            val data = videoDetails(engine.execute(request).out)
                             cover = data.optString("thumbnail")
                             val formats = data.getJSONArray("formats")
                             heights =
@@ -746,6 +788,7 @@ class MainActivity : AppCompatActivity() {
         pending = null
         try {
             start.isEnabled = false
+            current.isEnabled = false
             parse.isEnabled = false
             ContextCompat.startForegroundService(this, task)
         } catch (e: Exception) {
@@ -826,7 +869,7 @@ class MainActivity : AppCompatActivity() {
             }
         aboutDialog =
             AlertDialog.Builder(this)
-                .setTitle("关于 tualo")
+                .setTitle("软件更新")
                 .setView(ScrollView(this).apply { addView(box) })
                 .setPositiveButton("关闭", null)
                 .setOnDismissListener {
@@ -837,52 +880,100 @@ class MainActivity : AppCompatActivity() {
         AppUpdates.status.observe(this, observer)
     }
 
+    private var settingsDialog: android.app.Dialog? = null
+
     private fun settings() {
-        AlertDialog.Builder(this)
-            .setTitle("设置与帮助")
-            .setItems(arrayOf("外观主题", "打开系统相册", "系统下载列表", "使用说明", "关于")) { _, i ->
-                when (i) {
-                    0 -> {
-                        val modes = listOf("system", "light", "dark")
-                        AlertDialog.Builder(this)
-                            .setTitle("外观主题")
-                            .setSingleChoiceItems(
-                                arrayOf("跟随系统", "浅色", "深色"),
-                                modes.indexOf(appearance.getString("mode", "system")),
-                            ) { dialog, index ->
-                                appearance.edit { putString("mode", modes[index]) }
-                                dialog.dismiss()
-                                applyTheme()
-                            }
-                            .show()
-                    }
-                    1 ->
-                        runCatching {
-                                startActivity(
-                                    Intent(Intent.ACTION_MAIN)
-                                        .addCategory(Intent.CATEGORY_APP_GALLERY)
-                                )
-                            }
-                            .onFailure { showHistory() }
-                    2 ->
-                        runCatching {
-                                startActivity(
-                                    Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
-                                )
-                            }
-                            .onFailure { showHistory() }
-                    4 -> showAbout()
-                    3 ->
-                        AlertDialog.Builder(this)
-                            .setTitle("使用说明")
-                            .setMessage(
-                                "支持 $PLATFORMS。新增平台支持公开视频，Reddit 可使用 v.redd.it 直链。每条新平台链接处理首个视频。\n\n仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，默认使用最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
-                            )
-                            .setPositiveButton("知道了", null)
-                            .show()
-                }
+        val dialog =
+            android.app.Dialog(
+                this,
+                com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar,
+            )
+        settingsDialog = dialog
+        val root =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
             }
-            .show()
+        val win = dialog.window!!
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, w ->
+            val b =
+                w.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+            v.setPadding(dp(18) + b.left, dp(8) + b.top, dp(18) + b.right, b.bottom)
+            w
+        }
+        root.addView(
+            LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(button("‹  返回") { dialog.dismiss() })
+                addView(
+                    label("   设置", 23).apply {
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    }
+                )
+            }
+        )
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun section(name: String) {
+            body.addView(label(name, 14, muted).apply { setPadding(dp(4), dp(20), 0, dp(6)) })
+        }
+        fun entry(name: String, action: () -> Unit) {
+            body.addView(
+                button(name, action = action).apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    minHeight = dp(56)
+                }
+            )
+        }
+        section("外观")
+        val modes = listOf("system", "light", "dark")
+        val names = arrayOf("跟随系统", "浅色", "深色")
+        val selected = modes.indexOf(appearance.getString("mode", "system")).coerceAtLeast(0)
+        entry("外观主题    ·    ${names[selected]}") {
+            AlertDialog.Builder(this)
+                .setTitle("外观主题")
+                .setSingleChoiceItems(names, selected) { choice, index ->
+                    choice.dismiss()
+                    appearance.edit { putString("mode", modes[index]) }
+                    dialog.dismiss()
+                    applyTheme()
+                }
+                .show()
+        }
+        section("内容与账号")
+        entry("内容    ·    账号授权与解析选项") { startActivity(Intent(this, AccountsActivity::class.java)) }
+        section("文件与存储")
+        entry("打开系统相册") {
+            runCatching {
+                    startActivity(
+                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
+                    )
+                }
+                .onFailure { showHistory() }
+        }
+        entry("系统下载列表") {
+            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                .onFailure { showHistory() }
+        }
+        body.addView(label("视频保存在 Movies/tualo，图片和 GIF 保存在 Pictures/tualo。", 13, muted))
+        section("使用说明")
+        body.addView(
+            label(
+                "支持 $PLATFORMS。复制分享文本后点「粘贴并下载」，默认选择最高可用画质。每批最多 100 条。需要选择画质时，先粘贴并解析，再下载输入栏中的链接。",
+                14,
+            )
+        )
+        body.addView(label("长按桌面，在小组件中添加「图捞 · 粘贴并下载」。点击组件会打开应用并读取本次复制的链接。", 14))
+        body.addView(label("暂停会保留进度，取消会清除临时文件。删除历史不会删除相册文件。仅保存有权下载的内容。", 14))
+        section("版本")
+        entry("软件更新    ·    ${BuildConfig.VERSION_NAME}") { showAbout() }
+        dialog.setContentView(root)
+        dialog.setOnDismissListener { settingsDialog = null }
+        dialog.show()
+        win.setLayout(-1, -1)
     }
 
     private fun showHistory() {

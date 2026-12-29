@@ -98,14 +98,14 @@ internal object ErrorLog {
         list.adapter = adapter
         val dialog =
             AlertDialog.Builder(activity)
-                .setTitle("错误日志")
+                .setTitle("日志")
                 .setView(list)
                 .setPositiveButton("关闭", null)
                 .setNeutralButton("清空日志", null)
                 .create()
         fun refresh() {
             val rows = readEntries(raw(prefs))
-            dialog.setTitle("错误日志 · ${rows.size}")
+            dialog.setTitle("日志 · ${rows.size}")
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = rows.isNotEmpty()
             adapter.setNotifyOnChange(false)
             adapter.clear()
@@ -138,7 +138,7 @@ internal object ErrorLog {
         }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             AlertDialog.Builder(activity)
-                .setMessage("清空全部错误日志？下载历史和相册文件会保留。")
+                .setMessage("清空全部日志？下载历史和相册文件会保留。")
                 .setPositiveButton("清空") { _, _ -> clear(prefs) }
                 .setNegativeButton("取消", null)
                 .show()

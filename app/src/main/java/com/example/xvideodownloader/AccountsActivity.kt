@@ -87,7 +87,18 @@ class AccountsActivity : AppCompatActivity() {
                 }
             )
         }
-        body.addView(action("返回首页") { finish() })
+        body.addView(action("‹  返回设置") { finish() })
+        fun section(title: String) {
+            body.addView(
+                TextView(this).apply {
+                    text = title
+                    textSize = 20f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(0, (20 * resources.displayMetrics.density).toInt(), 0, 8)
+                }
+            )
+        }
+        section("内容可见范围")
         body.addView(
             CheckBox(this).apply {
                 text = "包含平台允许的敏感内容"
@@ -98,6 +109,7 @@ class AccountsActivity : AppCompatActivity() {
             }
         )
         note("此偏好仅适用于有明确分级标记的 X 和 Pixiv 作品。账号年龄与可见范围由平台决定。仅下载有权保存的作品。")
+        section("X 解析渠道")
         body.addView(
             CheckBox(this).apply {
                 text = "优先使用 FxTwitter 解析公开 X 帖子"
@@ -120,6 +132,7 @@ class AccountsActivity : AppCompatActivity() {
         note(
             "可用于带敏感标记的公开帖。与 FxTwitter 同时开启时，先尝试 FxTwitter，未取得媒体再向 api.vxtwitter.com 发送帖子编号。第三方会看到 IP，不会收到登录凭据。"
         )
+        section("X 账号授权")
         val connected =
             runCatching { SearchKeys(this, true).read().containsKey("access") }.getOrDefault(false)
         note(
@@ -162,6 +175,7 @@ class AccountsActivity : AppCompatActivity() {
                 }
             }
         )
+        section("Pixiv 账号")
         val enabled = platformPrefs.getBoolean("pixiv", false)
         note(
             "Pixiv · " +

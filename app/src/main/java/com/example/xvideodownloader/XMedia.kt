@@ -101,7 +101,7 @@ internal data class XPost(val id: String, val items: List<XItem>, val provider: 
 
     val summary
         get() =
-            "$provider · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
+            "X · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
 
     fun download(
         context: Context,

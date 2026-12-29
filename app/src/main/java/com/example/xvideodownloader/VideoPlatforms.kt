@@ -172,7 +172,24 @@ internal fun Context.videoRequest(
     url: String,
     resolved: VideoTarget? = resolveTarget(url),
 ): YoutubeDLRequest {
-    if (resolved == null) return YoutubeDLRequest(url)
+    if (resolved == null)
+        return YoutubeDLRequest(
+                url.replaceFirst(
+                    Regex("""^https://m\.bilibili\.com/video/"""),
+                    "https://www.bilibili.com/video/",
+                )
+            )
+            .apply {
+                if (detectPlatform(url) == Platform.BILIBILI) {
+                    addOption(
+                        "--plugin-dirs",
+                        pluginFolder(applicationContext, "tualo_bili.py").absolutePath,
+                    )
+                    addOption("--socket-timeout", "20")
+                    addOption("--playlist-end", "1")
+                    addOption("-S", "res,vcodec:h264,acodec:aac")
+                }
+            }
     return YoutubeDLRequest(resolved.address).apply {
         val extractor = requireNotNull(resolved.extractor)
         if (extractor.startsWith("Tualo"))

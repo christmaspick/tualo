@@ -125,7 +125,7 @@ internal object XAccount {
 
     fun lookup(context: Context, link: XLink, control: TransferControl): XPost? {
         val token =
-            runCatching { access(context) }.getOrElse { error("X 授权已失效或网络异常，请在「平台与内容」重新授权") }
+            runCatching { access(context) }.getOrElse { error("X 授权已失效或网络异常，请在「设置 → 内容」重新授权") }
                 ?: return null
         var active: HttpURLConnection? = null
         return control.interruptible({ active?.disconnect() }) {
@@ -146,7 +146,7 @@ internal object XAccount {
                             JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                         xApiPost(link, response, context.includeSensitive)
                     }
-                    401 -> error("X 授权已失效，请在「平台与内容」重新授权")
+                    401 -> error("X 授权已失效，请在「设置 → 内容」重新授权")
                     402,
                     403 -> error("X 接口额度或账号权限不足，请检查开发者应用、年龄验证和内容设置")
                     429 -> error("HTTP 429")
