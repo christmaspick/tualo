@@ -8,8 +8,8 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_rules"
         android:label="tualo"
-        android:icon="@drawable/download"
-        android:roundIcon="@drawable/download"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".ImageSearchActivity" android:exported="false" android:label="以图搜源" />
