@@ -11,9 +11,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
-class SearchKeys(context: Context) {
-    private val prefs = context.getSharedPreferences("image_search", Context.MODE_PRIVATE)
-    private val alias = "tualo_search_credentials"
+class SearchKeys(context: Context, private val forX: Boolean = false) {
+    private val prefs =
+        context.getSharedPreferences(if (forX) "x_oauth" else "image_search", Context.MODE_PRIVATE)
+    private val alias = if (forX) "tualo_x_oauth" else "tualo_search_credentials"
 
     private fun key(): SecretKey {
         val provider = "AndroidKeyStore"
@@ -53,6 +54,7 @@ class SearchKeys(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
         val json = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
-        return listOf("SerpApi", "SauceNAO").associateWith { json.optString(it) }
+        return (if (forX) json.keys().asSequence().toList() else listOf("SerpApi", "SauceNAO"))
+            .associateWith { json.optString(it) }
     }
 }

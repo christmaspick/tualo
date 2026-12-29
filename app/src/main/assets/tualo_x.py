@@ -13,5 +13,5 @@ class TualoMediaIE(TwitterIE):
             'id': post_id,
             'title': post_id,
             'formats': [],
-            'tualo_media': {'id_str': post_id, 'mediaDetails': media},
+            'tualo_media': {'id_str': post_id, 'mediaDetails': media, 'possibly_sensitive': status.get('possibly_sensitive', False)},
         }

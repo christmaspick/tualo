@@ -145,7 +145,7 @@ private fun variant(data: JSONObject): XSource? {
     val url = cdn(data.optString("url", data.optString("src")), "video.twimg.com") ?: return null
     if (!url.path.endsWith(".mp4", true)) return null
     val height = Regex("""/\d+x(\d+)/""").find(url.path)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-    return XSource(url, "mp4", height, data.optLong("bitrate"))
+    return XSource(url, "mp4", height, data.optLong("bitrate", data.optLong("bit_rate")))
 }
 
 internal fun parseX(link: XLink, data: JSONObject): XPost? {
@@ -204,6 +204,9 @@ private fun installExtractor(context: Context): File {
 
 internal fun Context.lookupX(url: String, control: TransferControl = TransferControl()): XPost? {
     val link = XLink.parse(url) ?: return null
+    XAccount.lookup(this, link, control)?.let {
+        return it
+    }
     val engine = YoutubeDL.getInstance()
     val process = "x-media-" + java.util.UUID.randomUUID()
     val post =
@@ -223,11 +226,15 @@ internal fun Context.lookupX(url: String, control: TransferControl = TransferCon
                         addOption("--ignore-no-formats-error")
                         addOption("--print", "%(tualo_media)j")
                     }
-                parseX(link, JSONObject(engine.execute(request, process).out.trim()))
+                val data = JSONObject(engine.execute(request, process).out.trim())
+                checkLabel(data.optBoolean("possibly_sensitive"), includeSensitive)
+                parseX(link, data)
             } catch (e: Exception) {
                 // Do not retry an explicit authentication or rate-limit refusal.
                 if (
-                    Regex("(?i)NSFW|authentication|login required|protected tweet|HTTP Error 429")
+                    Regex(
+                            "(?i)带有敏感内容标记|NSFW|authentication|login required|protected tweet|HTTP Error 429"
+                        )
                         .containsMatchIn(e.message.orEmpty())
                 )
                     throw e
@@ -238,7 +245,7 @@ internal fun Context.lookupX(url: String, control: TransferControl = TransferCon
 }
 
 // Leave unsupported cards and HLS streams to the standard video extractor.
-private fun lookupEmbed(link: XLink, control: TransferControl): XPost? {
+private fun Context.lookupEmbed(link: XLink, control: TransferControl): XPost? {
     var active: HttpURLConnection? = null
     return control.interruptible({ active?.disconnect() }) {
         try {
@@ -264,6 +271,7 @@ private fun lookupEmbed(link: XLink, control: TransferControl): XPost? {
                     }
                     JSONObject(result.toString())
                 }
+            checkLabel(json.optBoolean("possibly_sensitive"), includeSensitive)
             parseX(link, json)
         } catch (_: java.io.IOException) {
             null

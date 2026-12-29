@@ -208,6 +208,8 @@ class DownloadService : Service() {
             val request =
                 YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
+                    if (detectPlatform(url) == Platform.X && !application.includeSensitive)
+                        addOption("--age-limit", "17")
                     addOption("--no-warnings")
                     addOption("--newline")
                     addOption("--progress")

@@ -35,6 +35,11 @@ class PixivDownloader(
                 connection.connectTimeout = 15000
                 connection.readTimeout = 30000
                 connection.instanceFollowRedirects = false
+                if (pixivApi(address) && context.platformPrefs.getBoolean("pixiv", false)) {
+                    android.webkit.CookieManager.getInstance().getCookie(address)?.let {
+                        connection.setRequestProperty("Cookie", it)
+                    }
+                }
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) tualo")
                 connection.setRequestProperty("Referer", "https://www.pixiv.net/")
                 check(connection.responseCode == 200) {
@@ -57,6 +62,13 @@ class PixivDownloader(
     fun inspect(link: String): Work {
         val id = artId.find(URI(link).path)!!.groupValues[1]
         val body = api(id).getJSONObject("body")
+        checkLabel(body.optInt("xRestrict") > 0, context.includeSensitive)
+        if (
+            body.optInt("illustType") != 2 &&
+                body.optInt("pageCount", 1) == 1 &&
+                body.optJSONObject("urls")?.optString("original")?.startsWith("https://") != true
+        )
+            error("Pixiv 未提供原图，请在「平台与内容」登录并确认账号的年龄验证和浏览设置")
         return Work(
             id,
             body.optString("title", "Pixiv_$id"),

@@ -2,11 +2,17 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="download_history.xml" />
         <exclude domain="sharedpref" path="image_search.xml" />
+        <exclude domain="sharedpref" path="x_oauth.xml" />
+        <exclude domain="sharedpref" path="platform_options.xml" />
+        <exclude domain="root" path="app_webview/" />
         <exclude domain="sharedpref" path="error_log.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="download_history.xml" />
         <exclude domain="sharedpref" path="image_search.xml" />
+        <exclude domain="sharedpref" path="x_oauth.xml" />
+        <exclude domain="sharedpref" path="platform_options.xml" />
+        <exclude domain="root" path="app_webview/" />
         <exclude domain="sharedpref" path="error_log.xml" />
     </device-transfer>
 </data-extraction-rules>

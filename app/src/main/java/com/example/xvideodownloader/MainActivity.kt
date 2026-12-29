@@ -211,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         item("错误日志") { ErrorLog.show(this) }
         item("下载历史") { showHistory() }
         item("以图搜源") { startActivity(Intent(this, ImageSearchActivity::class.java)) }
+        item("平台与内容") { startActivity(Intent(this, AccountsActivity::class.java)) }
         item("设置与帮助") { settings() }
         val back =
             object : OnBackPressedCallback(false) {
@@ -409,6 +410,11 @@ class MainActivity : AppCompatActivity() {
                             YoutubeDLRequest(url).apply {
                                 addOption("--dump-single-json")
                                 addOption("--no-playlist")
+                                if (
+                                    detectPlatform(url) == Platform.X &&
+                                        !application.includeSensitive
+                                )
+                                    addOption("--age-limit", "17")
                                 addOption("--no-warnings")
                             }
                         val data = JSONObject(engine.execute(request).out)
@@ -567,7 +573,7 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("使用说明")
                             .setMessage(
-                                "仅保存有权下载的公开内容。每批最多 100 条，可直接下载。画质选项为上限，自动模式优先最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
+                                "仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，自动模式优先最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
                             )
                             .setPositiveButton("知道了", null)
                             .show()
