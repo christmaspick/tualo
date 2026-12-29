@@ -1,15 +1,15 @@
-# tualo 1.5.0
+# tualo 1.6.0
 
 Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloader。仅保存自己拥有或已获授权的内容。
 
 ## 安装
 
-**[下载 1.5.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/2c4fe9c9b7c6136a622bd05d73b880273babab06/tualo-1.5.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/2c4fe9c9b7c6136a622bd05d73b880273babab06.zip)
+**[下载 1.6.0 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/4f539368a1d6332bbd9342d6d6faf7233044c157/tualo-1.6.0-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/4f539368a1d6332bbd9342d6d6faf7233044c157.zip)
 
 请先登录有仓库权限的 GitHub 账号。主分支的 Code → Download ZIP 只含项目源码。
 
 - 首次安装可选 release。arm64-v8a 适用于大多数新手机，universal 包含四种架构。
-- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.5.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
+- 从本工作区生成的 1.1.0 至 1.4.2 调试版升级，请使用同签名的 1.6.0 debug 包。release 使用独立签名，两者无法相互覆盖。卸载会清除历史、队列及应用内临时文件。
 - 安装包内包含 yt-dlp、Python、FFmpeg 等本地依赖。应用图标使用蓝底白色 t 和橙色圆点，矢量原稿见 artwork/tualo.svg。
 
 ## 导航与预览
@@ -58,14 +58,18 @@ Google Lens 和 Bing 共用一次 [SerpApi 上传](https://serpapi.com/image)，
 
 ## 新增视频平台
 
-粘贴链接或分享文本后，输入框下方会显示识别到的首个平台。可直接下载或先解析可用画质。每个新增平台链接处理首个公开视频，混合批量任务仍按链接顺序执行。
+粘贴链接或分享文本后，输入框下方会显示识别到的首个平台。可直接下载或先解析可用画质。抖音和 TikTok 可解析图集，其他新增平台处理首个公开视频，混合批量任务仍按链接顺序执行。
 
 | 平台 | 支持的链接和限制 |
 | --- | --- |
-| 抖音 | 支持 /video/ 视频页、modal_id 链接、官方分享页和可跳转的 v.douyin.com 短链。使用官方分享页提供的版本，可能带水印。暂不支持图集或需验证的作品。 |
-| TikTok | 支持 /@用户名/video/编号、embed 和有效短链。若短链跳转到首页，请复制完整作品链接。部分地区和作品无法访问。 |
+| 抖音 | 支持 /video/ 视频页、modal_id 链接、官方分享页和可跳转的 v.douyin.com 短链。图集支持 /note/ 和 /share/slides/。 |
+| TikTok | 支持 /@用户名/video/编号、/@用户名/photo/编号、embed 和有效短链。若短链跳转到首页，请复制完整作品链接。部分地区和作品无法访问。 |
 | Reddit | 支持原生视频帖、redd.it、可展开的 /s/ 分享链接及 v.redd.it 视频地址。普通帖子可能要求登录，建议优先使用 v.redd.it 直链。按源站实际提供的音视频轨道下载。 |
 | Bluesky | 支持 bsky.app/profile/账号/post/编号 中的原生视频，包括 DID 链接。外部视频卡片不在支持范围内。 |
+
+抖音和 TikTok 默认选取最高可用画质的公开播放源，排除已知的带水印下载版。无法消除作者添加或已经嵌入视频的标记。平台仅提供带水印下载版、要求验证或缺少公开播放源时可能无法下载。
+
+图集可先点「解析」，再点击预览下方的单张下载按钮或「一键下载全部原图」。直接下载默认保存整套。原图指平台公开提供的图片文件，优先原图地址，其次高清展示图，不重新压缩，不保证是作者上传前的原始文件。仅保存静态图片，不含配乐及动态部分。单个图集最多 100 张。部分失败时可从下载历史重试。
 
 下载历史优先显示文件的实际像素尺寸，读取失败时显示所选画质。平台提供的清晰度标签可能与最终文件不同。新增平台的链接不会发送给 X 的第三方解析渠道。
 

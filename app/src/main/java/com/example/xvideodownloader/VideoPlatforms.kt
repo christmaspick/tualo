@@ -13,11 +13,12 @@ internal data class VideoTarget(
     val address: String,
     val extractor: String?,
     val short: Boolean = false,
+    val album: Boolean = false,
 )
 
-private val dyPath = Regex("""/(?:share/)?video/([0-9]+)/?""")
+private val dyPath = Regex("""/(?:share/)?(?:video|note|slides)/([0-9]+)/?""")
 private val dyModal = Regex("""(?:^|&)modal_id=([0-9]+)(?:&|$)""")
-private val tkPath = Regex("""/(?:@[\w.-]+/video|embed)/[0-9]+/?""")
+private val tkPath = Regex("""/(?:@[\w.-]+/(?:video|photo)|embed)/[0-9]+/?""")
 private val redditPath =
     Regex("""/(?:((?:r|user)/[A-Za-z0-9_-]+)/)?comments/([a-zA-Z0-9]+)(?:/.*)?""")
 private val blueskyPath =
@@ -40,7 +41,14 @@ internal fun videoTarget(uri: URI): VideoTarget? {
                 dyPath.matchEntire(path)?.groupValues?.get(1)
                     ?: dyModal.find(uri.rawQuery.orEmpty())?.groupValues?.get(1)
                     ?: return null
-            VideoTarget(Platform.DOUYIN, "https://www.douyin.com/video/$id", "TualoDouyin")
+            val album = path.contains("/note/") || path.contains("/slides/")
+            val kind = if (album) "note" else "video"
+            VideoTarget(
+                Platform.DOUYIN,
+                "https://www.douyin.com/$kind/$id",
+                "TualoDouyin",
+                album = album,
+            )
         }
         "vm.tiktok.com",
         "vt.tiktok.com" -> if (shortCode.matches(path)) redirect(Platform.TIKTOK) else null
@@ -51,7 +59,12 @@ internal fun videoTarget(uri: URI): VideoTarget? {
                 path.startsWith("/t/") && shortCode.matches(path.removePrefix("/t")) ->
                     redirect(Platform.TIKTOK)
                 tkPath.matches(path) ->
-                    VideoTarget(Platform.TIKTOK, "https://www.tiktok.com$path", "TikTok")
+                    VideoTarget(
+                        Platform.TIKTOK,
+                        "https://www.tiktok.com$path",
+                        "TualoTikTok",
+                        album = path.contains("/photo/"),
+                    )
                 else -> null
             }
         }

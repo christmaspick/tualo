@@ -100,6 +100,30 @@ class MainActivity : AppCompatActivity() {
             mediaPanel.addView(label("X 仅提供视频源，将按所选分辨率转换为 GIF。", 13, muted))
     }
 
+    private fun showAlbum(album: Album) {
+        mediaPanel.addView(label("按发布顺序保存平台提供的高清图片，不二次压缩。", 13, muted))
+        mediaPanel.addView(
+            button("一键下载全部原图（${album.photos.size} 张）", primary = true) {
+                if (start.isEnabled) submit("album:${album.id}:all")
+            }
+        )
+        album.photos.forEachIndexed { i, photo ->
+            val address = photo.sources.firstOrNull()
+            if (address == null) mediaPanel.addView(label("第 ${i+1} 张 · 暂不可用"))
+            else {
+                val view = previewView(this, 176)
+                view.contentDescription = "图集第 ${i+1} 张"
+                mediaPanel.addView(view)
+                displayPreview(view, address)
+                mediaPanel.addView(
+                    button("下载第 ${i+1} 张  ${photo.size}") {
+                        if (start.isEnabled) submit("album:${album.id}:$i")
+                    }
+                )
+            }
+        }
+    }
+
     private fun selection(): String {
         if (mediaChoices.isEmpty()) return restoredChoices
         val json = JSONObject()
@@ -470,7 +494,7 @@ class MainActivity : AppCompatActivity() {
         body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
         input.setText(saved?.getString("input") ?: shared(intent))
         restoredChoices = saved?.getString("media").orEmpty()
-        if (restoredChoices.isNotBlank()) mediaPanel.addView(label("已保留逐项画质，重新解析可修改。"))
+        if (restoredChoices.isNotBlank()) mediaPanel.addView(label("已保留媒体选择，重新解析可修改。"))
         animation.setSelection(saved?.getInt("anim") ?: prefs.getInt("anim135", 1))
         quality.setSelection(defaults.indexOf(saved?.getString("quality")).coerceAtLeast(0))
         pending =
@@ -553,6 +577,7 @@ class MainActivity : AppCompatActivity() {
         render(State("正在读取作品…", true))
         thread {
             var heights = listOf<Int>()
+            var album: Album? = null
             var xPost: XPost? = null
             var cover: String? = null
             val result =
@@ -568,29 +593,41 @@ class MainActivity : AppCompatActivity() {
                         val type = if (work.animated) "动图" else "插画 · 共 ${work.count} 页"
                         State("${work.title} · $type")
                     } else {
-                        val engine = YoutubeDL.getInstance()
-                        engine.init(application)
-                        val request =
-                            application.videoRequest(url).apply {
-                                addOption("--dump-single-json")
-                                addOption("--no-playlist")
-                                if (
-                                    detectPlatform(url) == Platform.X &&
-                                        !application.includeSensitive
-                                )
-                                    addOption("--age-limit", "17")
-                                addOption("--no-warnings")
-                            }
-                        val data = videoDetails(engine.execute(request).out)
-                        cover = data.optString("thumbnail")
-                        val formats = data.getJSONArray("formats")
-                        heights =
-                            (0 until formats.length())
-                                .map { formats.getJSONObject(it).optInt("height") }
-                                .filter { it > 0 }
-                                .distinct()
-                                .sortedDescending()
-                        State("${detectPlatform(url).label} · ${data.optString("title", "解析成功")}")
+                        val target = resolveTarget(url)
+                        routeMedia(
+                            target,
+                            TransferControl(),
+                            { a ->
+                                album = a
+                                State("${a.title} · 图集 · 共 ${a.photos.size} 张")
+                            },
+                        ) {
+                            val engine = YoutubeDL.getInstance()
+                            engine.init(application)
+                            val request =
+                                application.videoRequest(url, target).apply {
+                                    addOption("--dump-single-json")
+                                    addOption("--no-playlist")
+                                    if (
+                                        detectPlatform(url) == Platform.X &&
+                                            !application.includeSensitive
+                                    )
+                                        addOption("--age-limit", "17")
+                                    addOption("--no-warnings")
+                                }
+                            val data = videoDetails(engine.execute(request).out)
+                            cover = data.optString("thumbnail")
+                            val formats = data.getJSONArray("formats")
+                            heights =
+                                (0 until formats.length())
+                                    .map { formats.getJSONObject(it).optInt("height") }
+                                    .filter { it > 0 }
+                                    .distinct()
+                                    .sortedDescending()
+                            State(
+                                "${detectPlatform(url).label} · ${data.optString("title", "解析成功")}"
+                            )
+                        }
                     }
                 } catch (e: Exception) {
                     ErrorLog.add(
@@ -608,6 +645,7 @@ class MainActivity : AppCompatActivity() {
                     render(State("链接已改变，请重新解析"))
                 else {
                     showItems(xPost)
+                    album?.let(::showAlbum)
                     cover
                         ?.takeIf { validCover(it) }
                         ?.let {
@@ -625,7 +663,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun submit() {
+    private fun submit(albumChoice: String? = null) {
         val urls = valid() ?: return
         if (
             mediaChoices.isNotEmpty() &&
@@ -652,7 +690,7 @@ class MainActivity : AppCompatActivity() {
             Intent(this, DownloadService::class.java).apply {
                 putStringArrayListExtra("urls", ArrayList(urls))
                 putExtra("quality", quality.selectedItem.toString())
-                putExtra("media", selection())
+                putExtra("media", albumChoice ?: selection())
                 putExtra("animation", animation.selectedItem.toString())
                 putExtra("interval", seconds)
             }
@@ -798,7 +836,11 @@ class MainActivity : AppCompatActivity() {
                         input.setText(raw)
                         if (key == "failed_urls" && start.isEnabled) {
                             render(State("准备重试"))
-                            submit()
+                            submit(
+                                prefs.getString("failed_album", "")?.takeIf {
+                                    it.startsWith("album:")
+                                }
+                            )
                         } else Toast.makeText(this, "链接已填入首页", Toast.LENGTH_SHORT).show()
                     }
                 )

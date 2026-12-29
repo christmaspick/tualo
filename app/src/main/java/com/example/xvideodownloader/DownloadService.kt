@@ -140,7 +140,16 @@ class DownloadService : Service() {
             val dir =
                 File(
                     root,
-                    if (choices.isNotBlank()) transferKey(url, quality, choices)
+                    if (detectPlatform(url) in listOf(Platform.DOUYIN, Platform.TIKTOK))
+                        transferKey(
+                            "playback-v2",
+                            url,
+                            if (choices.endsWith(":all")) "" else choices,
+                            if (choices.isBlank() && videoTarget(java.net.URI(url))?.album != true)
+                                quality
+                            else BEST_QUALITY,
+                        )
+                    else if (choices.isNotBlank()) transferKey(url, quality, choices)
                     else transferKey(url, if (pixiv) animation else quality),
                 )
             val prefix = if (batch) "${i+1}/${urls.size} · " else ""
@@ -176,12 +185,30 @@ class DownloadService : Service() {
                         { label, percent -> progress("${post.provider} · $label", percent) },
                         ::save,
                     )
-                } else if (choices.isNotBlank()) error("媒体列表不可用，请重新解析后选择画质")
-                else if (pixiv)
+                } else if (pixiv && choices.isBlank())
                     PixivDownloader(this, control).download(url, dir, animation, ::progress, ::save)
                 else {
-                    FFmpeg.getInstance().init(application)
-                    save(video(url, dir, quality, ::progress))
+                    val resolved = resolveTarget(url, control)
+                    val target =
+                        if (choices.startsWith("album:")) resolved?.copy(album = true) else resolved
+                    routeMedia(
+                        target,
+                        control,
+                        { album ->
+                            album.download(
+                                dir,
+                                choices,
+                                control,
+                                ::progress,
+                                { preview.postValue(it) },
+                                ::save,
+                            )
+                        },
+                    ) {
+                        check(choices.isBlank()) { "媒体列表不可用，请重新解析后选择画质" }
+                        FFmpeg.getInstance().init(application)
+                        save(video(url, target, dir, quality, ::progress))
+                    }
                 }
                 dir.deleteRecursively()
             } catch (e: Exception) {
@@ -206,8 +233,15 @@ class DownloadService : Service() {
         val skipped = result.skipped.size
         prefs.edit(commit = true) {
             remove("pending").remove("active_failures")
-            if (batch || failed.isNotEmpty() || prefs.getString("failed_urls", "") == urls.first())
+            if (
+                batch || failed.isNotEmpty() || prefs.getString("failed_urls", "") == urls.first()
+            ) {
                 putString("failed_urls", failed.joinToString("\n"))
+                putString(
+                    "failed_album",
+                    choices.takeIf { failed.isNotEmpty() && it.startsWith("album:") }.orEmpty(),
+                )
+            }
             putString("skipped", result.skipped.joinToString("\n"))
         }
         val summary =
@@ -218,17 +252,18 @@ class DownloadService : Service() {
 
     private fun video(
         url: String,
+        target: VideoTarget?,
         dir: File,
         quality: String,
         report: (String, Int) -> Unit,
     ): Media {
         val engine = YoutubeDL.getInstance()
         engine.init(application)
-        val target = resolveTarget(url, control)
         return control.interruptible({ engine.destroyProcessById("tualo") }) {
             val request =
                 application.videoRequest(url, target).apply {
                     addOption("--no-playlist")
+                    if (target?.platform == Platform.TIKTOK) addOption("--check-formats")
                     if (detectPlatform(url) == Platform.X && !application.includeSensitive)
                         addOption("--age-limit", "17")
                     addOption("--no-warnings")

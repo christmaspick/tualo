@@ -78,11 +78,12 @@ fun queueResult(urls: List<String>, completed: Int, failed: List<String>): Queue
 fun downloadError(message: String?): String {
     val text = message.orEmpty().trim()
     return when {
-        text.contains("Douyin share page unavailable", true) -> "抖音未提供可下载的公开视频，暂不支持图集或需验证的作品"
+        text.contains("Clean playback unavailable", true) -> "平台未提供可用的无水印播放源"
+        text.contains("Douyin share page unavailable", true) -> "抖音未返回公开作品，请检查分享链接或稍后重试"
         text.contains("[reddit", true) &&
             Regex("(?i)403|login|cookies|blocked").containsMatchIn(text) ->
             "Reddit 暂未开放该帖子，可尝试公开的 v.redd.it 视频链接"
-        text.contains("[TikTok", true) && text.contains("webpage video data", true) ->
+        text.contains("TikTok", true) && text.contains("webpage video data", true) ->
             "TikTok 暂未返回视频数据，请确认作品公开，并稍后重试完整链接"
         text.contains("No video could be found in this post", true) ||
             text.contains("Reddit video unavailable", true) -> "这条帖子未提供可下载的公开视频"

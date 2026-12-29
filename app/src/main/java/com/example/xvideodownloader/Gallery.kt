@@ -21,6 +21,7 @@ fun Context.publish(media: Media, url: String, control: TransferControl) {
             "jpeg" -> "image/jpeg"
             "png" -> "image/png"
             "webp" -> "image/webp"
+            "avif" -> "image/avif"
             "mkv" -> "video/x-matroska"
             "webm" -> "video/webm"
             "mp4",

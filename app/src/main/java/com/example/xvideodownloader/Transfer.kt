@@ -127,7 +127,8 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                 val fromX = address.host in setOf("pbs.twimg.com", "video.twimg.com")
                 c.setRequestProperty(
                     "Referer",
-                    if (fromX) "https://x.com/" else "https://www.pixiv.net/",
+                    if (fromX) "https://x.com/"
+                    else albumReferrer(address.host) ?: "https://www.pixiv.net/",
                 )
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) tualo")
                 c.setRequestProperty("Accept-Encoding", "identity")

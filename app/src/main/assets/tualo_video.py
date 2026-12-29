@@ -4,7 +4,34 @@ import re
 from urllib.parse import urlsplit
 
 from yt_dlp.extractor.common import InfoExtractor
+from yt_dlp.extractor.tiktok import TikTokIE
 from yt_dlp.utils import ExtractorError, int_or_none
+
+
+def clean_playback(url):
+    parts = urlsplit(url)
+    return (parts.scheme == 'https' and 'playwm' not in parts.path.lower()
+            and not re.search(r'(?i)[?&](?:watermark|wm)=(?:1|true)(?:&|$)', url))
+
+
+class TualoTikTokIE(TikTokIE):
+    IE_NAME = 'TualoTikTok'
+
+    def _real_extract(self, url):
+        result = super()._real_extract(url)
+        result['formats'] = [
+            fmt for fmt in result.get('formats', [])
+            if not fmt.get('format_id', '').startswith('download')
+            and 'watermark' not in (fmt.get('format_note') or '').lower()
+            and fmt.get('vcodec') != 'none' and clean_playback(fmt['url'])]
+        if not result['formats']:
+            raise ExtractorError('Clean playback unavailable', expected=True)
+        return result
+
+    def _parse_aweme_video_web(self, aweme_detail, *args, **kwargs):
+        if (aweme_detail.get('imagePost') or {}).get('images'):
+            raise ExtractorError('Tualo photo album', expected=True)
+        return super()._parse_aweme_video_web(aweme_detail, *args, **kwargs)
 
 
 class TualoDouyinIE(InfoExtractor):
@@ -43,7 +70,15 @@ class TualoDouyinIE(InfoExtractor):
         formats = []
         for data in [video, *(video.get('bit_rate') or [])]:
             addr = data.get('play_addr') or {}
-            media = self._media(addr.get('url_list'))
+            media = self._media(u for u in addr.get('url_list') or []
+                                if isinstance(u, str) and clean_playback(u))
+            key = addr.get('uri')
+            if not media and isinstance(key, str) and re.fullmatch(r'[A-Za-z0-9_-]{8,100}', key):
+                ratio = min(int_or_none(data.get('width')) or 720,
+                            int_or_none(data.get('height')) or 720)
+                if ratio not in (360, 480, 540, 720, 1080, 1440, 2160):
+                    ratio = 720
+                media = f'https://aweme.snssdk.com/aweme/v1/play/?video_id={key}&ratio={ratio}p&line=0'
             if media and not any(f['url'] == media for f in formats):
                 formats.append({
                     'url': media, 'ext': 'mp4',
@@ -51,8 +86,10 @@ class TualoDouyinIE(InfoExtractor):
                     'height': int_or_none(data.get('height') or addr.get('height')),
                     'tbr': int_or_none(data.get('bit_rate'), scale=1000),
                 })
-        if not formats or item.get('images'):
-            raise ExtractorError('Douyin share page unavailable', expected=True)
+        if item.get('images'):
+            raise ExtractorError('Tualo photo album', expected=True)
+        if not formats:
+            raise ExtractorError('Clean playback unavailable', expected=True)
         return {
             'id': video_id, 'title': item.get('desc') or f'Douyin_{video_id}',
             'formats': formats, 'http_headers': headers,

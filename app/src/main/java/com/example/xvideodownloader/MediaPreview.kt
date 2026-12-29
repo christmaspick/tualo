@@ -93,6 +93,7 @@ private fun thumbnail(context: Context, raw: String): Bitmap? {
             c.instanceFollowRedirects = false
             c.connectTimeout = 7000
             c.readTimeout = 8000
+            albumReferrer(c.url.host)?.let { c.setRequestProperty("Referer", it) }
             if (c.url.host.endsWith(".pximg.net"))
                 c.setRequestProperty("Referer", "https://www.pixiv.net/")
             if (c.responseCode != 200 || c.contentLength > 6_000_000) return null
