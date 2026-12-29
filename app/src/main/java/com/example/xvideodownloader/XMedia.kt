@@ -52,6 +52,7 @@ internal data class XSource(
     val extension: String,
     val height: Int = 0,
     val rate: Long = 0,
+    val width: Int = 0,
 )
 
 internal data class XItem(
@@ -73,8 +74,11 @@ internal data class XItem(
         val limit = if (animated) null else quality.removeSuffix("P").toIntOrNull()
         return sources
             .filter { !video || limit == null || it.height in 1..limit }
-            .maxWithOrNull(compareBy<XSource> { it.height }.thenBy { it.rate })
-            ?: error("没有符合要求的画质，请选择自动后重试")
+            .maxWithOrNull(
+                compareBy<XSource> { it.width.toLong() * it.height }
+                    .thenBy { it.height }
+                    .thenBy { it.rate }
+            ) ?: error("没有符合要求的画质，请选择最高画质后重试")
     }
 }
 
@@ -172,8 +176,10 @@ private fun photo(raw: String): XSource? {
 private fun variant(data: JSONObject): XSource? {
     val url = cdn(data.optString("url", data.optString("src")), "video.twimg.com") ?: return null
     if (!url.path.endsWith(".mp4", true)) return null
-    val height = Regex("""/\d+x(\d+)/""").find(url.path)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-    return XSource(url, "mp4", height, data.optLong("bitrate", data.optLong("bit_rate")))
+    val dims = Regex("""/(\d+)x(\d+)/""").find(url.path)?.groupValues
+    val width = dims?.get(1)?.toIntOrNull() ?: data.optInt("width").coerceAtLeast(0)
+    val height = dims?.get(2)?.toIntOrNull() ?: data.optInt("height").coerceAtLeast(0)
+    return XSource(url, "mp4", height, data.optLong("bitrate", data.optLong("bit_rate")), width)
 }
 
 internal fun parseX(link: XLink, data: JSONObject): XPost? {
@@ -260,8 +266,8 @@ internal fun Context.lookupX(
     val request =
         PublicRequest(
             link,
-            platformPrefs.getBoolean("publicX", false),
-            platformPrefs.getBoolean("publicVX", false),
+            platformPrefs.getBoolean("publicX", PUBLIC_CHANNEL_DEFAULT),
+            platformPrefs.getBoolean("publicVX", PUBLIC_CHANNEL_DEFAULT),
             includeSensitive,
         )
     if (download)

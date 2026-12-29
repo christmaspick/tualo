@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PublicXTest {
     private val link = XLink("100", null, "")
-    private val request = PublicRequest(link, true, true, true)
+    private val request = PublicRequest(link, include = true)
     private val data =
         """{"tweetID":"100","possibly_sensitive":true,"media_extended":[
         {"type":"video","url":"https://video.twimg.com/ext_tw_video/1/pu/vid/720x1280/a.mp4","thumbnail_url":"https://pbs.twimg.com/ext_tw_video_thumb/p.jpg"},
@@ -103,5 +103,43 @@ class PublicXTest {
         assertNull(cache.take(request, 120))
         cache.put(request, post, 200)
         assertNull(cache.take(request, 130000))
+    }
+
+    @Test
+    fun highestByDefaultStopsAtFirstSuccess() {
+        assertTrue(request.fx && request.vx)
+        val data =
+            JSONObject(
+                """{"tweet":{"id":"100","media":{"all":[{"type":"video","formats":[
+            {"url":"https://video.twimg.com/vid/1280x720/low.mp4","bitrate":6000},
+            {"url":"https://video.twimg.com/vid/1920x1080/high.mp4","bitrate":5000},
+            {"url":"https://video.twimg.com/vid/1920x1080/medium.mp4","bitrate":3000}
+        ]}]}}}"""
+            )
+        val post =
+            resolvePublic(
+                request,
+                {
+                    assertEquals(PublicX.FX, it)
+                    data
+                },
+                { _, _ -> fail() },
+            )!!
+        assertTrue(post.selection("", BEST_QUALITY).single().second.url.path.endsWith("high.mp4"))
+        assertTrue(post.selection("", "720P").single().second.url.path.endsWith("low.mp4"))
+        assertEquals("bestvideo+bestaudio/best", formatFor(BEST_QUALITY))
+    }
+
+    @Test
+    fun malformedOrEmptyResponseSwitchesChannel() {
+        for (first in listOf("{}", "invalid")) {
+            val post =
+                resolvePublic(
+                    request,
+                    { if (it == PublicX.FX) JSONObject(first) else JSONObject(data) },
+                    { source, _ -> assertEquals(PublicX.FX, source) },
+                )
+            assertEquals("VxTwitter", post!!.provider)
+        }
     }
 }

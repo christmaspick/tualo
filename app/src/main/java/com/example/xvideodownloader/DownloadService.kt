@@ -77,7 +77,7 @@ class DownloadService : Service() {
         val initial = State("准备下载", true)
         startForeground(42, notice(initial))
         state.value = initial
-        val quality = intent.getStringExtra("quality") ?: "自动"
+        val quality = intent.getStringExtra("quality") ?: BEST_QUALITY
         val animation = intent.getStringExtra("animation") ?: "GIF"
         val choices = intent.getStringExtra("media").orEmpty()
         val interval = intent.getIntExtra("interval", 5).coerceIn(0, 3600)

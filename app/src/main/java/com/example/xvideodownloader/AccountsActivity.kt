@@ -101,7 +101,7 @@ class AccountsActivity : AppCompatActivity() {
         body.addView(
             CheckBox(this).apply {
                 text = "优先使用 FxTwitter 解析公开 X 帖子"
-                isChecked = platformPrefs.getBoolean("publicX", false)
+                isChecked = platformPrefs.getBoolean("publicX", PUBLIC_CHANNEL_DEFAULT)
                 setOnCheckedChangeListener { _, enabled ->
                     platformPrefs.edit { putBoolean("publicX", enabled) }
                 }
@@ -111,7 +111,7 @@ class AccountsActivity : AppCompatActivity() {
         body.addView(
             CheckBox(this).apply {
                 text = "启用 VxTwitter 公开解析"
-                isChecked = platformPrefs.getBoolean("publicVX", false)
+                isChecked = platformPrefs.getBoolean("publicVX", PUBLIC_CHANNEL_DEFAULT)
                 setOnCheckedChangeListener { _, enabled ->
                     platformPrefs.edit { putBoolean("publicVX", enabled) }
                 }

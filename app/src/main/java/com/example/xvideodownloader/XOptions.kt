@@ -13,10 +13,7 @@ internal val imageSizes =
     )
 
 internal val XSource.resolution: String
-    get() =
-        Regex("""/(\d+)x(\d+)/""").find(url.path)?.let {
-            "${it.groupValues[1]} × ${it.groupValues[2]}"
-        } ?: "源画质"
+    get() = if (width > 0 && height > 0) "$width × $height" else "源画质"
 
 internal val XItem.kind
     get() =

@@ -140,7 +140,8 @@ class MainActivity : AppCompatActivity() {
                 }
             input.setText(raw.trim())
             restoredChoices = prefs.getString("resume_media", "").orEmpty()
-            val q = prefs.getString("resume_quality", "自动") ?: "自动"
+            val q =
+                prefs.getString("resume_quality", null)?.takeUnless { it == "自动" } ?: BEST_QUALITY
             val choices = (defaults + q).distinct()
             options(quality, choices)
             quality.setSelection(choices.indexOf(q))
@@ -154,7 +155,7 @@ class MainActivity : AppCompatActivity() {
     private var advancedPanel: View? = null
     private var inspecting = false
     private var pending: Intent? = null
-    private val defaults = listOf("自动", "1080P", "720P", "480P", "360P")
+    private val defaults = listOf(BEST_QUALITY, "1080P", "720P", "480P", "360P")
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -407,6 +408,7 @@ class MainActivity : AppCompatActivity() {
                     activePreview.isVisible = false
                     showItems(null)
                     options(quality, defaults)
+                    quality.setSelection(0)
                     refreshButtons()
                 }
             }
@@ -457,6 +459,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
         body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
+        body.addView(label("X 默认使用 FxTwitter，失败时切换 VxTwitter。帖子编号会发送给所用服务，可在「平台与内容」关闭。", 12, muted))
         body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
         input.setText(saved?.getString("input") ?: shared(intent))
         restoredChoices = saved?.getString("media").orEmpty()
@@ -532,36 +535,12 @@ class MainActivity : AppCompatActivity() {
                 null
             }
 
-    private fun offerPublic(urls: List<String>, retry: () -> Unit): Boolean {
-        if (platformPrefs.contains("publicVX") || urls.none { XLink.parse(it) != null })
-            return false
-        AlertDialog.Builder(this)
-            .setTitle("启用 X 公开帖增强解析？")
-            .setMessage(
-                "适用于公开图片、视频和带敏感标记的帖子。先尝试 FxTwitter，再尝试 VxTwitter。服务会收到帖子编号并看到你的 IP，不会收到登录凭据。可在「平台与内容」分别关闭。"
-            )
-            .setPositiveButton("启用并继续") { _, _ ->
-                platformPrefs.edit {
-                    putBoolean("publicX", true)
-                    putBoolean("publicVX", true)
-                }
-                if (valid() == urls) retry()
-            }
-            .setNegativeButton("沿用原设置") { _, _ ->
-                platformPrefs.edit { putBoolean("publicVX", false) }
-                if (valid() == urls) retry()
-            }
-            .show()
-        return true
-    }
-
     private fun inspect() {
         val urls = valid() ?: return
         if (urls.size > 1) {
             status.text = getString(R.string.batch_count, urls.size)
             return
         }
-        if (offerPublic(urls, ::inspect)) return
         val url = urls.first()
         inspecting = true
         render(State("正在读取作品…", true))
@@ -632,7 +611,7 @@ class MainActivity : AppCompatActivity() {
                     mediaPanel.alpha = 0f
                     mediaPanel.animate().alpha(1f).setDuration(220).start()
                     if (heights.isNotEmpty())
-                        options(quality, listOf("自动") + heights.map { "${it}P" })
+                        options(quality, listOf(BEST_QUALITY) + heights.map { "${it}P" })
                     render(result)
                 }
             }
@@ -641,7 +620,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun submit() {
         val urls = valid() ?: return
-        if (offerPublic(urls, ::submit)) return
         if (
             mediaChoices.isNotEmpty() &&
                 mediaChoices.values.all { (spinner, keys) ->
@@ -773,7 +751,7 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("使用说明")
                             .setMessage(
-                                "仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，自动模式优先最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
+                                "仅保存有权下载的内容。可在侧边栏「平台与内容」设置 X 和 Pixiv 授权。每批最多 100 条，可直接下载。画质选项为上限，默认使用最高可用画质。\n\n暂停会保留进度，取消会清除当前任务的临时文件。支持续传的资源可从断点继续，其他资源会重新下载。多页插画会按顺序保存全部原图。删除历史不会删除相册文件。"
                             )
                             .setPositiveButton("知道了", null)
                             .show()

@@ -57,6 +57,8 @@ fun links(raw: String): List<String> {
     return list
 }
 
+internal const val BEST_QUALITY = "最高画质"
+
 fun formatFor(quality: String): String {
     val limit = quality.removeSuffix("P").toIntOrNull()?.let { "[height<=$it]" }.orEmpty()
     return "bestvideo$limit+bestaudio/best$limit"
@@ -85,7 +87,7 @@ fun downloadError(message: String?): String {
             .containsMatchIn(text) -> "平台未在当前地区提供此作品"
         Regex("(?i)HTTP(?: Error)? 40[13]|sign.?in|log.?in|cookies|premium|members.only|会员|登录")
             .containsMatchIn(text) -> "平台拒绝访问或需要授权，请在「平台与内容」确认访问权限"
-        text.contains("Requested format is not available", true) -> "没有符合要求的画质，请选择自动后重试"
+        text.contains("Requested format is not available", true) -> "没有符合要求的画质，请选择最高画质后重试"
         else -> text.takeLast(180)
     }
 }

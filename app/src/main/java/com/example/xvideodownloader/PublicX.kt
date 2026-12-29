@@ -3,6 +3,8 @@ package com.example.xvideodownloader
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val PUBLIC_CHANNEL_DEFAULT = true
+
 internal enum class PublicX(val label: String, val host: String) {
     FX("FxTwitter", "api.fxtwitter.com"),
     VX("VxTwitter", "api.vxtwitter.com"),
@@ -40,8 +42,8 @@ internal fun vxPost(link: XLink, data: JSONObject, include: Boolean): XPost? {
 
 internal data class PublicRequest(
     val link: XLink,
-    val fx: Boolean,
-    val vx: Boolean,
+    val fx: Boolean = PUBLIC_CHANNEL_DEFAULT,
+    val vx: Boolean = PUBLIC_CHANNEL_DEFAULT,
     val include: Boolean,
 )
 
