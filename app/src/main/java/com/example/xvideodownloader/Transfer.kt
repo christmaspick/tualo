@@ -128,7 +128,8 @@ internal fun fetchFile(address: URL, file: File, control: TransferControl, expec
             val c = address.openConnection() as HttpURLConnection
             connection = c
             try {
-                val pixiv = expectedOrigin != null || address.host in setOf("i.pximg.net", "i.pixiv.cat", "i.pixiv.re")
+                val animationVideo = address.host in animationHosts
+                val pixiv = animationVideo || expectedOrigin != null || address.host in setOf("i.pximg.net", "i.pixiv.cat", "i.pixiv.re")
                 c.connectTimeout = if (pixiv) 5500 else 15000
                 c.readTimeout = if (pixiv) 12000 else 30000
                 c.instanceFollowRedirects = false
@@ -145,6 +146,11 @@ internal fun fetchFile(address: URL, file: File, control: TransferControl, expec
                     c.setRequestProperty("If-Range", validator)
                 }
                 val status = c.responseCode
+                if (animationVideo && status in listOf(200, 206)) {
+                    check(c.contentType.orEmpty().substringBefore(";").trim().equals("video/mp4", true)) {
+                        tr("Invalid animation video", "备用渠道未返回 MP4 视频", "備用渠道未傳回 MP4 影片")
+                    }
+                }
                 if (expectedOrigin != null && status in listOf(200, 206)) {
                     check(c.getHeaderField("X-Origin-Url") == expectedOrigin) {
                         tr("Pixiv source mismatch", "Pixiv 原图地址不匹配", "Pixiv 原圖位址不符")

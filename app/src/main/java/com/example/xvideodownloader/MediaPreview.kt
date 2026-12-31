@@ -41,7 +41,8 @@ internal fun validCover(raw: String): Boolean {
             host.endsWith(".hdslb.com") ||
             host.endsWith(".biliimg.com") ||
             host.endsWith(".pximg.net") ||
-            (host == "i.pixiv.cat" && uri.rawPath.startsWith("/img-master/img/")))
+            (host == "i.pixiv.cat" && (uri.rawPath.startsWith("/img-master/img/") ||
+                ugoiraCover("https://i.pximg.net" + uri.rawPath, uri.rawPath.substringAfterLast('/').takeWhile { it.isDigit() }))))
 }
 
 internal fun XItem.previewUrl(): String? {

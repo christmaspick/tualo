@@ -181,9 +181,9 @@ class AccountsActivity : AppCompatActivity() {
             isChecked = platformPrefs.getBoolean("pixivMirrors", true)
             setOnCheckedChangeListener { _, value -> platformPrefs.edit { putBoolean("pixivMirrors", value) } }
         })
-        note(tr("Public fallback sends artwork IDs or image paths to pixiv.cat and pixiv.re without your session. Disable for Pixiv only.",
-            "备用渠道会向 pixiv.cat 和 pixiv.re 发送作品编号或图片路径，不含登录信息。关闭后仅使用官方渠道。",
-            "備用渠道會向 pixiv.cat 和 pixiv.re 傳送作品編號或圖片路徑，不含登入資訊。關閉後僅使用官方渠道。"))
+        note(tr("Public fallback sends artwork IDs or image paths to pixiv.cat, pixiv.re and phixiv.net without your session. Disable for Pixiv only.",
+            "备用渠道会向 pixiv.cat、pixiv.re 和 phixiv.net 发送作品编号或图片路径，不含登录信息。关闭后仅使用官方渠道。",
+            "備用渠道會向 pixiv.cat、pixiv.re 和 phixiv.net 傳送作品編號或圖片路徑，不含登入資訊。關閉後僅使用官方渠道。"))
         val enabled = platformPrefs.getBoolean("pixiv", false)
         note(
             "Pixiv · " +

@@ -52,7 +52,7 @@ internal fun originalPath(raw: String, id: String, page: Int): String {
     val uri = URI(raw)
     require(uri.scheme == "https" && uri.rawAuthority == "i.pximg.net" &&
         uri.rawQuery == null && uri.rawFragment == null && id.matches(Regex("[0-9]+")) &&
-        uri.rawPath.matches(Regex("""/img-original/img/\d{4}(?:/\d{2}){5}/${id}_p$page\.(?:jpe?g|png|webp|gif)""")))
+        uri.rawPath.matches(Regex("""/img-original/img/\d{4}(?:/\d{2}){5}/${id}(?:-[a-fA-F0-9]{32})?_p$page\.(?:jpe?g|png|webp|gif)""")))
     return uri.rawPath
 }
 
@@ -87,6 +87,7 @@ internal fun publicPages(id: String, expected: Int?, probe: (String) -> PixivHea
     }
     if (first.status == 200) {
         check(expected == null || expected == 1)
+        if (ugoiraCover(first.origin, id)) return listOf(first.origin)
         return listOf(original(first, 0))
     }
     check(first.status in listOf(301,302) && first.location == "/$id-1.jpg")

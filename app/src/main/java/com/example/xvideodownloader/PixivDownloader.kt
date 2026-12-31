@@ -92,11 +92,11 @@ class PixivDownloader(
                 pages.forEachIndexed { index, raw ->
                     val url = source(raw)
                     require(url.path.substringAfterLast('.').lowercase() in listOf("jpg","jpeg","png","gif","webp"))
-                    if (url.host == "i.pximg.net") require(url.path.contains("/${id}_p$index."))
+                    if (url.host == "i.pximg.net") require(url.path.substringAfterLast('/').matches(Regex("""${id}(?:-[a-fA-F0-9]{32})?_p$index[.][a-zA-Z]+""")))
                 }
                 Work(id, title, animated, size, pages.firstOrNull().orEmpty(), urls?.optString("regular").orEmpty(), pages)
             } else {
-                // Mirrors cannot certify ratings or supply a frame timeline.
+                // Public image lookups cannot certify ratings.
                 check(context.includeSensitive && !animated)
                 val pages = pixivTry(pixivMetadata.ordered(publicPixivHosts)) { host ->
                     val start = System.nanoTime()
@@ -109,9 +109,13 @@ class PixivDownloader(
                         throw e
                     }
                 }
-                val preview = "https://i.pixiv.cat" + URI(pages.first()).path
-                    .replace("/img-original/", "/img-master/").substringBeforeLast('.') + "_master1200.jpg"
-                Work(id, title, false, pages.size, pages.first(), preview, pages, true)
+                if (ugoiraCover(pages.first(), id)) {
+                    Work(id, title, true, 1, "", "https://i.pixiv.cat" + URI(pages.first()).path, publicLookup = true)
+                } else {
+                    val preview = "https://i.pixiv.cat" + URI(pages.first()).path
+                        .replace("/img-original/", "/img-master/").substringBeforeLast('.') + "_master1200.jpg"
+                    Work(id, title, false, pages.size, pages.first(), preview, pages, true)
+                }
             }
         }
     }
@@ -198,55 +202,92 @@ class PixivDownloader(
             }
             return
         }
+        val output = animationFallback(mirrors && (!work.publicLookup || context.includeSensitive),
+            frames = { downloadFrames(id, dir, format, report) },
+            video = { downloadAnimationVideo(id, dir, format, report) })
+        control.checkPoint()
+        save(Media(output, work.title, format))
+    }
+
+    private fun downloadAnimationVideo(id: String, dir: File, format: String, report: (String, Int) -> Unit): File {
+        val label = tr("Animation video", "备用动图视频", "備用動圖影片")
+        report(label, -1)
+        val video = pixivTry(pixivTransfers.ordered(animationHosts)) { host ->
+            control.checkPoint()
+            val file = File(dir, "$host-$id.mp4")
+            val start = System.nanoTime()
+            val before = control.receivedBytes
+            try {
+                fetchFile(URL("https://$host/i/ugoira/$id.mp4"), file, control) { report("$label · $it%", it) }
+                checkAnimationVideo(file)
+                pixivTransfers.record(host, (control.receivedBytes - before) * 1e9 / (System.nanoTime() - start).coerceAtLeast(1))
+                file
+            } catch (e: Exception) {
+                control.checkPoint()
+                pixivTransfers.record(host, -1.0)
+                throw e
+            }
+        }
+        val output = File(dir, "Pixiv_$id.${format.lowercase()}")
+        if (format.equals("MP4", true)) {
+            check(video.renameTo(output))
+        } else {
+            report(tr("Encoding GIF", "正在合成 GIF", "正在合成 GIF"), -1)
+            encodeMedia(context, control, output, gifArgs(video.name, output.name, local = true))
+        }
+        return output
+    }
+
+    private fun downloadFrames(id: String, dir: File, format: String, report: (String, Int) -> Unit): File {
+        control.checkPoint()
         report(tr("Downloading animation frames", "下载动图帧包", "下載動圖幀包"), -1)
         val body = api("$id/ugoira_meta").getJSONObject("body")
-        val address =
-            sequenceOf(
-                    body.optString("originalSrc"),
-                    body.optString("src"),
-                    body.optJSONObject("urls")?.optString("original"),
-                )
-                .filterNotNull()
-                .first { it.startsWith("https://") }
+        val sources = animationSources(id, listOf(body.optString("originalSrc"), body.optString("src"),
+            body.optJSONObject("urls")?.optString("original")))
+        check(sources.isNotEmpty()) { "Missing Pixiv ZIP" }
         val frames = body.getJSONArray("frames")
         require(frames.length() in 1..10000) { tr("Unsupported frame count", "动图帧数超出范围", "動圖幀數超出範圍") }
         val timeline = List(frames.length()) { frames.getJSONObject(it) }
         val indices = timeline.mapIndexed { index, obj -> obj.getString("file") to index }.toMap()
-        val names = mutableMapOf<Int, String>()
-        var budget = 1024L * 1024 * 1024
-        val archive = File(dir, "frames.zip")
-        if (!archive.exists())
-            fetchFile(source(address), archive, control) { report(when (language) { Language.EN -> "Frames · $it%"; Language.HANT -> "幀包 · $it%"; else -> "帧包 · $it%" }, it) }
-        control.checkPoint()
-        report(tr("Extracting", "正在解压", "正在解壓"), -1)
-        try {
-            archive.inputStream().use { stream ->
-                ZipInputStream(stream.buffered()).use { zip ->
-                    val buffer = ByteArray(65536)
-                    while (true) {
-                        val item = zip.nextEntry ?: break
-                        val index = indices[item.name] ?: error(tr("Frame data mismatch", "帧包与作品信息不一致", "幀包與作品資訊不一致"))
-                        val ext = item.name.substringAfterLast('.').lowercase()
-                        require(ext in listOf("jpg", "png", "jpeg", "webp") && index !in names)
-                        val name = "frame$index.$ext"
-                        names[index] = name
-                        File(dir, name).outputStream().use { out ->
-                            while (true) {
-                                control.checkPoint()
-                                val n = zip.read(buffer)
-                                if (n < 0) break
-                                budget -= n
-                                check(budget >= 0) { tr("Expanded animation exceeds 1 GB", "动图解压后超过 1 GB", "動圖解壓後超過 1 GB") }
-                                out.write(buffer, 0, n)
+        val names = pixivTry(sources) { address ->
+            control.checkPoint()
+            val names = mutableMapOf<Int, String>()
+            var budget = 1024L * 1024 * 1024
+            val archive = File(dir, "frames-${transferKey(address)}.zip")
+            if (!archive.exists())
+                fetchFile(source(address), archive, control) { report(when (language) { Language.EN -> "Frames · $it%"; Language.HANT -> "幀包 · $it%"; else -> "帧包 · $it%" }, it) }
+            control.checkPoint()
+            report(tr("Extracting", "正在解压", "正在解壓"), -1)
+            try {
+                archive.inputStream().use { stream ->
+                    ZipInputStream(stream.buffered()).use { zip ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            val item = zip.nextEntry ?: break
+                            val index = indices[item.name] ?: error(tr("Frame data mismatch", "帧包与作品信息不一致", "幀包與作品資訊不一致"))
+                            val ext = item.name.substringAfterLast('.').lowercase()
+                            require(ext in listOf("jpg", "png", "jpeg", "webp") && index !in names)
+                            val name = "frame$index.$ext"
+                            names[index] = name
+                            File(dir, name).outputStream().use { out ->
+                                while (true) {
+                                    control.checkPoint()
+                                    val n = zip.read(buffer)
+                                    if (n < 0) break
+                                    budget -= n
+                                    check(budget >= 0) { tr("Expanded animation exceeds 1 GB", "动图解压后超过 1 GB", "動圖解壓後超過 1 GB") }
+                                    out.write(buffer, 0, n)
+                                }
                             }
                         }
                     }
                 }
+                check(names.size == timeline.size) { tr("Incomplete frames", "动图帧不完整", "動圖幀不完整") }
+            } catch (e: Exception) {
+                archive.delete()
+                throw e
             }
-            check(names.size == timeline.size) { tr("Incomplete frames", "动图帧不完整", "動圖幀不完整") }
-        } catch (e: Exception) {
-            archive.delete()
-            throw e
+            names
         }
         File(dir, "frames.txt")
             .writeText(
@@ -257,6 +298,6 @@ class PixivDownloader(
         report(when (language) { Language.EN -> "Encoding $format · ${names.size} frames"; Language.HANT -> "正在合成 $format · ${names.size} 幀"; else -> "正在合成 $format · ${names.size} 帧" }, -1)
         val output = File(dir, "Pixiv_$id.${format.lowercase()}")
         encodeMedia(context, control, output, encodeArgs(output.name))
-        save(Media(output, work.title, format))
+        return output
     }
 }
