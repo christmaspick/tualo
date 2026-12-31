@@ -194,7 +194,8 @@ internal class ConversionPane(private val host: AppCompatActivity) {
     private val dark =
         host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-    private val accent = if (dark) Color.rgb(145, 195, 255) else Color.rgb(29, 97, 201)
+    private val palette = Palette.current(host)
+    private val accent = if (dark) palette.night else palette.light
 
     private fun label(title: String, sz: Int) =
         TextView(host).apply {
@@ -206,7 +207,7 @@ internal class ConversionPane(private val host: AppCompatActivity) {
     private fun button(title: String, fn: () -> Unit) =
         MaterialButton(host).apply {
             text = title
-            backgroundTintList=android.content.res.ColorStateList.valueOf(Color.BLACK)
+            backgroundTintList=android.content.res.ColorStateList.valueOf(palette.light)
             setTextColor(Color.WHITE)
             isAllCaps = false
             cornerRadius = dp(14)

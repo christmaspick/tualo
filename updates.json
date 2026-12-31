@@ -1,12 +1,12 @@
 {
-  "versionCode": 22,
-  "version": "2.0.0",
-  "commit": "0c8ef0a83e94835acdf43d0792140af0ca6e974d",
-  "bytes": 59302276,
-  "sha256": "e3762709d5781884d8ded45a22cb6430814e0867d9faa6e39f525c20b3dadc65",
+  "versionCode": 23,
+  "version": "2.0.1",
+  "commit": "55bbf97a681b49791194f277e73c6fe031228cc4",
+  "bytes": 59342827,
+  "sha256": "c6c4b4bdaaf909ef238e4bffdf3a643e82f66f04385b2d0a2ba52c7af062816e",
   "notes": {
-    "zh-Hans": "新增探头猫、黑底图标和居中圆形下载键。整合顶栏和设置，移除安卓搜图。支持简中、繁中和英语。视频可提取为 MP3、M4A 或 WAV。更新前可先查看说明，再选择下载。",
-    "zh-Hant": "新增探頭貓、黑底圖示與置中圓形下載鍵。整合工具列及設定，移除 Android 搜圖。支援簡中、繁中與英文。可將影片音訊擷取為 MP3、M4A 或 WAV。檢視更新說明後再決定是否下載。",
-    "en": "New cat mascot, black launcher icon and round download button. Simplified toolbar and settings. Removed Android image search. Added English and two Chinese locales, MP3/M4A/WAV audio extraction and release notes before downloading updates."
+    "zh-Hans": "Pixiv 原图下载优先使用较快渠道，解析或下载失败时自动切换。新增主题、图标和猫咪互动，优化设置抽屉与桌面小组件。批量下载默认间隔为 1 秒，可自行调整。",
+    "zh-Hant": "Pixiv 原圖下載優先使用較快的管道，解析或下載失敗時自動切換。新增主題、圖示與貓咪互動，改善設定抽屜和桌面小工具。批次下載預設間隔為 1 秒，可自行調整。",
+    "en": "Pixiv now prioritizes faster sources for original images and switches automatically if lookup or download fails. Added themes, icons and cat reactions. Updated the settings drawer and home screen widget. The adjustable batch delay now defaults to one second."
   }
 }

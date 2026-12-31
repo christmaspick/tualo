@@ -11,6 +11,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -37,6 +38,9 @@ open class MainActivity : AppCompatActivity() {
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
 
+    private val palette: Palette by lazy { Palette.current(this@MainActivity) }
+    private val accent: Int get() = if (dark) palette.night else palette.light
+    private var refreshTheme = false
     private val ink
         get() = if (dark) Color.WHITE else Color.rgb(29, 29, 33)
 
@@ -146,13 +150,13 @@ open class MainActivity : AppCompatActivity() {
           minimumWidth=dp(48)
           minimumHeight=dp(if(primary)60 else 52)
           setPadding(dp(11),dp(11),dp(11),dp(11))
-          imageTintList=android.content.res.ColorStateList.valueOf(if(primary) Color.WHITE else ink)
+          imageTintList=android.content.res.ColorStateList.valueOf(if(primary) Color.WHITE else accent)
           fun surface(color: Int) = android.graphics.drawable.GradientDrawable().apply {
               if (primary) shape = android.graphics.drawable.GradientDrawable.OVAL
               else cornerRadius = dp(18).toFloat()
               setColor(color)
           }
-          val face = surface(if (primary) Color.BLACK else Color.TRANSPARENT)
+          val face = surface(if (primary) palette.light else Color.TRANSPARENT)
           if (primary && dark) face.setStroke(dp(1), Color.DKGRAY)
           background = android.graphics.drawable.RippleDrawable(
               android.content.res.ColorStateList.valueOf(if (primary || dark) 0x40ffffff else 0x20000000),
@@ -208,7 +212,7 @@ open class MainActivity : AppCompatActivity() {
             animation.setSelection(
                 if (prefs.getString("resume_animation", "MP4") == "GIF") 1 else 0
             )
-            interval.setText(String.format(Locale.ROOT, "%d", prefs.getInt("resume_interval", 5)))
+            interval.setText(String.format(Locale.ROOT, "%d", prefs.getInt("resume_interval", DownloadService.DEFAULT_INTERVAL_SECONDS)))
             submit()
         }
     }
@@ -231,13 +235,13 @@ open class MainActivity : AppCompatActivity() {
         MaterialButton(this).apply {
             text = value
             isAllCaps=false
-            if(primary){backgroundTintList=android.content.res.ColorStateList.valueOf(Color.BLACK);setTextColor(Color.WHITE)}
+            if(primary){backgroundTintList=android.content.res.ColorStateList.valueOf(palette.light);setTextColor(Color.WHITE)}
             if (!primary) {
                 backgroundTintList = android.content.res.ColorStateList.valueOf(panel)
                 setTextColor(
                     android.content.res.ColorStateList(
                         arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                        intArrayOf(muted, ink),
+                        intArrayOf(muted, accent),
                     )
                 )
             }
@@ -322,9 +326,9 @@ open class MainActivity : AppCompatActivity() {
             TabLayout(this).apply {
                 tabMode = TabLayout.MODE_FIXED
                 setBackgroundColor(Color.TRANSPARENT)
-                setSelectedTabIndicatorColor(ink)
+                setSelectedTabIndicatorColor(accent)
                 setSelectedTabIndicatorHeight(dp(2))
-                tabIconTint=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected),intArrayOf()),intArrayOf(ink,muted))
+                tabIconTint=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected),intArrayOf()),intArrayOf(accent,androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 180)))
                 addTab(newTab().setIcon(R.drawable.ic_download).setContentDescription(tr("Download", "下载", "下載")))
                 addTab(newTab().setIcon(R.drawable.ic_convert).setContentDescription(tr("Convert files", "文件转换", "檔案轉換")))
                 addOnTabSelectedListener(
@@ -365,7 +369,7 @@ open class MainActivity : AppCompatActivity() {
         top.addView(icon(R.drawable.ic_history,tr("History", "下载历史", "下載歷史")){showHistory()})
         shell.addView(top)
         shell.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(shell)
+        installDrawer(shell)
         DownloadService.preview.observe(this) { source ->
             activePreview.isVisible = source != null
             activePreview.setOnClickListener(null)
@@ -377,9 +381,7 @@ open class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val cat = ImageView(this).apply {
-            setImageResource(R.drawable.mascot_cat)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val cat = CatView(this, accent).apply {
             translationZ = dp(1).toFloat()
         }
         val catParams = LinearLayout.LayoutParams(0, 0).apply { gravity = Gravity.CENTER_HORIZONTAL }
@@ -387,9 +389,9 @@ open class MainActivity : AppCompatActivity() {
         body.addView(
             input.apply {
                 contentDescription=tr("Link or shared text", "作品链接或分享文本", "作品連結或分享文字")
-setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_link,0,0,0)
-compoundDrawablesRelative[0]?.setTint(muted)
-compoundDrawablePadding=dp(12)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_link,0,0,0)
+                compoundDrawablesRelative[0]?.setTint(accent)
+                compoundDrawablePadding=dp(12)
                 minLines = 1
                 minimumHeight = dp(84)
                 maxLines = 6
@@ -405,7 +407,7 @@ compoundDrawablePadding=dp(12)
                         cornerRadius = dp(16).toFloat()
                         setStroke(
                             dp(1),
-                            if (dark) Color.rgb(56, 73, 92) else Color.rgb(147,145,151),
+                            accent,
                         )
                     }
                 doAfterTextChanged { text ->
@@ -484,13 +486,13 @@ compoundDrawablePadding=dp(12)
                 interval.apply {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     hint = "0–3600"
-                    setText(saved?.getString("delay") ?: prefs.getInt("interval", 5).toString())
+                    setText(saved?.getString("delay") ?: prefs.getInt("interval", DownloadService.DEFAULT_INTERVAL_SECONDS).toString())
                 },
             )
         )
         body.addView(activePreview)
         body.addView(status.apply { gravity = Gravity.START })
-        body.addView(bar.apply{progressTintList=android.content.res.ColorStateList.valueOf(ink);indeterminateTintList=progressTintList})
+        body.addView(bar.apply{progressTintList=android.content.res.ColorStateList.valueOf(accent);indeterminateTintList=progressTintList})
         body.addView(controls)
         body.addView(restore)
         body.addView(mediaPanel)
@@ -503,7 +505,14 @@ compoundDrawablePadding=dp(12)
             saved?.let {
                 androidx.core.os.BundleCompat.getParcelable(it, "pending", Intent::class.java)
             }
-        DownloadService.state.observe(this) { render(it) }
+        // Ignore the old completion retained by LiveData after a theme change.
+        val previous = DownloadService.state.value
+        DownloadService.state.observe(this) { state ->
+            render(state)
+            if (state !== previous) state.downloadSucceeded?.let {
+                cat.react(if (it) Mood.SUCCESS else Mood.FAILURE)
+            }
+        }
         if (saved?.getBoolean("settings_open") == true) settings()
         AppUpdates.status.observe(this) { update ->
             if (
@@ -518,7 +527,6 @@ compoundDrawablePadding=dp(12)
         }
         if (
             saved == null &&
-                this !is WidgetDownloadActivity &&
                 prefs.getBoolean("check_on_start", false)
         )
             AppUpdates.checkNow(this)
@@ -540,7 +548,7 @@ compoundDrawablePadding=dp(12)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
-        out.putBoolean("settings_open", settingsDialog?.isShowing == true)
+        out.putBoolean("settings_open", drawer.isDrawerVisible(Gravity.LEFT))
         out.putInt("tab", tabs.selectedTabPosition)
         out.putString("input", input.text.toString())
         out.putString("delay", interval.text.toString())
@@ -593,7 +601,7 @@ compoundDrawablePadding=dp(12)
             }
             .getOrDefault("")
 
-    protected fun pasteAndDownload() {
+    private fun pasteAndDownload() {
         tabs.getTabAt(0)?.select()
         if (!start.isEnabled || DownloadService.state.value?.busy == true) {
             Toast.makeText(this, tr("A task is running. Please wait.", "当前任务进行中，请稍后再试", "當前任務進行中，請稍後再試"), Toast.LENGTH_SHORT).show()
@@ -895,7 +903,72 @@ compoundDrawablePadding=dp(12)
         AppUpdates.status.observe(this, observer)
     }
 
-    private var settingsDialog: android.app.Dialog? = null
+    private lateinit var drawer: DrawerLayout
+
+    private fun installDrawer(shell: View) {
+        drawer = DrawerLayout(this)
+        drawer.addView(shell, DrawerLayout.LayoutParams(-1, -1))
+        drawer.setScrimColor(0x55091636)
+        val title = tr("Settings", "设置", "設定")
+        drawer.setDrawerTitle(Gravity.LEFT, title)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(if (dark) Color.rgb(19,19,22) else Color.rgb(250,248,251))
+            isClickable = true
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(sheet) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, 0, bars.bottom)
+            insets
+        }
+        sheet.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(4), dp(12), dp(4))
+            addView(icon(R.drawable.ic_back, tr("Back", "返回", "返回")) { closeSettings() })
+            addView(label(title, 22))
+        })
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(24))
+        }
+        sheet.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        populateSettings(body)
+        drawer.addView(sheet, DrawerLayout.LayoutParams(dp(minOf(340, resources.configuration.screenWidthDp - 64)), -1, Gravity.LEFT))
+        val back = object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = closeSettings()
+        }
+        onBackPressedDispatcher.addCallback(this, back)
+        drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
+                back.isEnabled = slideOffset > 0f
+                // Follow the same fraction on a gesture, a back press and a scrim tap.
+                shell.alpha = 1f - slideOffset * .12f
+            }
+            override fun onDrawerOpened(drawerView: View) { back.isEnabled = true }
+            override fun onDrawerClosed(drawerView: View) {
+                back.isEnabled = false
+                shell.alpha = 1f
+                if (refreshTheme) {
+                    refreshTheme = false
+                    drawer.post {
+                        if (!isFinishing && !isDestroyed) {
+                            applyTheme()
+                            if (Palette.current(this@MainActivity) != palette) recreate()
+                        }
+                    }
+                }
+            }
+        })
+        setContentView(drawer)
+    }
+
+    private fun settings() {
+        androidx.core.view.WindowCompat.getInsetsController(window, drawer).hide(WindowInsetsCompat.Type.ime())
+        drawer.openDrawer(Gravity.LEFT)
+    }
+
+    private fun closeSettings() = drawer.closeDrawer(Gravity.LEFT, true)
+
 
     private fun page(title:String,build:(LinearLayout,android.app.Dialog)->Unit):android.app.Dialog {
         val dialog=android.app.Dialog(this,com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar)
@@ -920,6 +993,7 @@ compoundDrawablePadding=dp(12)
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(24))}
         root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
         build(body,dialog)
+        win.setWindowAnimations(R.style.SettingsTransition)
         dialog.setContentView(root)
         dialog.show()
         win.setLayout(-1,-1)
@@ -927,10 +1001,9 @@ compoundDrawablePadding=dp(12)
             isAppearanceLightStatusBars=!dark
             isAppearanceLightNavigationBars=!dark
         }
-        root.apply{alpha=0f;translationX=dp(14).toFloat();animate().alpha(1f).translationX(0f).setDuration(170).start()}
         return dialog
     }
-    private fun LinearLayout.entry(id:Int,title:String,summary:String,action:()->Unit){
+    private fun LinearLayout.entry(id:Int,title:String,summary:String,tint:Boolean=true,action:()->Unit){
         val item=LinearLayout(this@MainActivity).apply{
             gravity=Gravity.CENTER_VERTICAL
             minimumHeight=dp(80)
@@ -938,7 +1011,7 @@ compoundDrawablePadding=dp(12)
             val bg=android.util.TypedValue()
             context.theme.resolveAttribute(android.R.attr.selectableItemBackground,bg,true)
             setBackgroundResource(bg.resourceId)
-            addView(ImageView(context).apply{setImageResource(id);setColorFilter(muted)},LinearLayout.LayoutParams(dp(25),dp(25)).apply{marginEnd=dp(20)})
+            addView(ImageView(context).apply{setImageResource(id);if(tint)setColorFilter(accent)},LinearLayout.LayoutParams(dp(25),dp(25)).apply{marginEnd=dp(20)})
             addView(LinearLayout(context).apply{
                 orientation=LinearLayout.VERTICAL
                 addView(label(title,19).apply{setPadding(0,0,0,dp(3))})
@@ -949,52 +1022,116 @@ compoundDrawablePadding=dp(12)
         }
         addView(item)
     }
-    private fun settings(){
-        settingsDialog=page(tr("Settings", "设置", "設定")){body,dialog->
-            body.entry(R.drawable.ic_settings,tr("General", "一般", "一般"),tr("Download notifications and permissions", "下载通知与系统权限", "下載通知與系統許可權")){
-                val target=if(Build.VERSION.SDK_INT>=26)Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName) else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri())
-                runCatching{startActivity(target)}.onFailure{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri()))}
-            }
-            body.entry(R.drawable.ic_folder,tr("Download folders", "下载目录", "下載目錄"),tr("Gallery and system downloads", "相册与系统下载列表", "相簿與系統下載列表")){
-                page(tr("Download folders", "下载目录", "下載目錄")){box,_->
-                    box.entry(R.drawable.ic_folder,tr("Open gallery", "打开系统相册", "開啟系統相簿"),"Movies/tualo   ·   Pictures/tualo"){
-                        runCatching{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY))}.onFailure{showHistory()}
-                    }
-                    box.entry(R.drawable.ic_download,tr("System downloads", "系统下载列表", "系統下載列表"),"Downloads"){
-                        runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{showHistory()}
-                    }
+    private fun populateSettings(body: LinearLayout) {
+        body.entry(R.drawable.ic_settings,tr("General", "一般", "一般"),tr("Download notifications and permissions", "下载通知与系统权限", "下載通知與系統許可權")){
+            val target=if(Build.VERSION.SDK_INT>=26)Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName) else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri())
+            runCatching{startActivity(target)}.onFailure{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri()))}
+        }
+        body.entry(R.drawable.ic_folder,tr("Download folders", "下载目录", "下載目錄"),tr("Gallery and system downloads", "相册与系统下载列表", "相簿與系統下載列表")){
+            page(tr("Download folders", "下载目录", "下載目錄")){box,_->
+                box.entry(R.drawable.ic_folder,tr("Open gallery", "打开系统相册", "開啟系統相簿"),"Movies/tualo   ·   Pictures/tualo"){
+                    runCatching{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY))}.onFailure{showHistory()}
+                }
+                box.entry(R.drawable.ic_download,tr("System downloads", "系统下载列表", "系統下載列表"),"Downloads"){
+                    runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{showHistory()}
                 }
             }
-            body.entry(R.drawable.ic_tune,getString(R.string.format_title),getString(R.string.format_summary)){
-                dialog.dismiss()
-                tabs.getTabAt(0)?.select()
-                advancedPanel?.apply{isVisible=true;post{requestRectangleOnScreen(android.graphics.Rect(0,0,width,height))}}
+        }
+        body.entry(R.drawable.ic_tune,getString(R.string.format_title),getString(R.string.format_summary)){
+            closeSettings()
+            tabs.getTabAt(0)?.select()
+            advancedPanel?.apply{isVisible=true;post{requestRectangleOnScreen(android.graphics.Rect(0,0,width,height))}}
+        }
+        body.entry(R.drawable.ic_account,tr("Content", "内容", "內容"),tr("Accounts and media providers", "账号授权与解析选项", "賬號授權與解析選項")){startActivity(Intent(this,AccountsActivity::class.java))}
+        val modes=listOf("system","light","dark")
+        val names=arrayOf(tr("System default", "跟随系统", "跟隨系統"),tr("Light", "浅色", "淺色"),tr("Dark", "深色", "深色"))
+        val selected=modes.indexOf(appearance.getString("mode","system")).coerceAtLeast(0)
+        val themeTitle = tr("Theme", "主题", "主題")
+        body.entry(R.drawable.ic_appearance, themeTitle, palette.title + " · " + names[selected]) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(22),dp(10),dp(22),dp(8))
             }
-            body.entry(R.drawable.ic_account,tr("Content", "内容", "內容"),tr("Accounts and media providers", "账号授权与解析选项", "賬號授權與解析選項")){startActivity(Intent(this,AccountsActivity::class.java))}
-            val modes=listOf("system","light","dark")
-            val names=arrayOf(tr("System default", "跟随系统", "跟隨系統"),tr("Light", "浅色", "淺色"),tr("Dark", "深色", "深色"))
-            val selected=modes.indexOf(appearance.getString("mode","system")).coerceAtLeast(0)
-            body.entry(R.drawable.ic_appearance,tr("Appearance", "外观主题", "外觀主題"),names[selected]){
-                AlertDialog.Builder(this).setTitle(tr("Appearance", "外观主题", "外觀主題")).setSingleChoiceItems(names,selected){choice,i->
-                    choice.dismiss()
-                    appearance.edit{putString("mode",modes[i])}
-                    dialog.dismiss()
-                    applyTheme()
+            fun choices(labels: List<String>, current: Int, colors: List<Int>? = null): RadioGroup {
+                val group = RadioGroup(this)
+                labels.forEachIndexed { index, name ->
+                    group.addView(RadioButton(this).apply {
+                        id = View.generateViewId()
+                        text = name
+                        minHeight = dp(48)
+                        colors?.let { buttonTintList = android.content.res.ColorStateList.valueOf(it[index]) }
+                    })
+                }
+                group.check(group.getChildAt(current).id)
+                box.addView(group)
+                return group
+            }
+            box.addView(label(tr("Accent color", "主题颜色", "主題顏色"), 14, muted))
+            val color = choices(Palette.entries.map { it.title }, palette.ordinal,
+                Palette.entries.map { if (dark) it.night else it.light })
+            box.addView(label(tr("Display mode", "显示模式", "顯示模式"), 14, muted))
+            val brightness = choices(names.toList(), selected)
+            AlertDialog.Builder(this).setTitle(themeTitle)
+                .setView(ScrollView(this).apply { addView(box) })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val next = Palette.entries[color.indexOfChild(color.findViewById<View>(color.checkedRadioButtonId))]
+                    val mode = brightness.indexOfChild(brightness.findViewById<View>(brightness.checkedRadioButtonId))
+                    if (next != palette || mode != selected) {
+                        appearance.edit {
+                            putString("palette", next.name)
+                            putString("mode", modes[mode])
+                        }
+                        refreshTheme = true
+                        closeSettings()
+                    }
                 }.show()
+        }
+        val iconTitle = tr("App icon", "图标", "圖示")
+        val currentIcon = LauncherIcon.current(this)
+        body.entry(currentIcon.image, iconTitle, currentIcon.title, tint = false) {
+            val choices = RadioGroup(this).apply {
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+                LauncherIcon.entries.forEach { icon ->
+                    addView(RadioButton(context).apply {
+                        id = View.generateViewId()
+                        text = icon.title
+                        textSize = 16f
+                        minimumHeight = dp(58)
+                        compoundDrawablePadding = dp(14)
+                        val preview = context.getDrawable(icon.image)?.apply {
+                            setBounds(0, 0, dp(40), dp(40))
+                        }
+                        setCompoundDrawablesRelative(preview, null, null, null)
+                    })
+                }
+                check(getChildAt(currentIcon.ordinal).id)
             }
-            val languages=arrayOf(names[0],"简体中文","繁體中文","English")
-            val tags=listOf("","zh-Hans","zh-Hant","en")
-            val tag=AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',')
-            val index=tags.indexOf(tag).coerceAtLeast(0)
-            body.entry(R.drawable.ic_language,tr("Language", "语言", "語言"),languages[index]){
-                AlertDialog.Builder(this).setTitle(tr("Language", "语言", "語言")).setSingleChoiceItems(languages,index){choice,i->
-                    choice.dismiss()
-                    dialog.dismiss()
-                    AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(tags[i]))
+            AlertDialog.Builder(this).setTitle(iconTitle)
+                .setView(ScrollView(this).apply { addView(choices) })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val next = LauncherIcon.entries[choices.indexOfChild(choices.findViewById<View>(choices.checkedRadioButtonId))]
+                    runCatching { next.select(this) }.onSuccess {
+                        body.removeAllViews()
+                        populateSettings(body)
+                    }.onFailure {
+                        Toast.makeText(this, tr("Could not change app icon", "图标切换失败", "圖示切換失敗"), Toast.LENGTH_SHORT).show()
+                    }
                 }.show()
-            }
-            body.entry(R.drawable.ic_info,tr("About", "关于", "關於"),"v"+BuildConfig.VERSION_NAME+"   ·   "+tr("User guide and updates", "使用说明与软件更新", "使用說明與軟體更新")){about()}
-        }.apply{setOnDismissListener{settingsDialog=null}}
+        }
+        val languages=arrayOf(names[0],"简体中文","繁體中文","English")
+        val tags=listOf("","zh-Hans","zh-Hant","en")
+        val tag=AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',')
+        val index=tags.indexOf(tag).coerceAtLeast(0)
+        body.entry(R.drawable.ic_language,tr("Language", "语言", "語言"),languages[index]){
+            AlertDialog.Builder(this).setTitle(tr("Language", "语言", "語言")).setSingleChoiceItems(languages,index){choice,i->
+                choice.dismiss()
+                closeSettings()
+                AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(tags[i]))
+            }.show()
+        }
+        body.entry(R.drawable.ic_info,tr("About", "关于", "關於"),"v"+BuildConfig.VERSION_NAME+"   ·   "+tr("User guide and updates", "使用说明与软件更新", "使用說明與軟體更新")){about()}
     }
     private fun about(){
         page(tr("About", "关于", "關於")){body,_->

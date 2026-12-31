@@ -11,10 +11,11 @@ import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import kotlin.concurrent.thread
 
-data class State(val message: String, val busy: Boolean = false, val progress: Int = -1)
+data class State(val message: String, val busy: Boolean = false, val progress: Int = -1, val downloadSucceeded: Boolean? = null)
 
 class DownloadService : Service() {
     companion object {
+        const val DEFAULT_INTERVAL_SECONDS = 1
         val preview = MutableLiveData<String?>()
         val state = MutableLiveData(State(""))
         @Volatile
@@ -25,6 +26,37 @@ class DownloadService : Service() {
     }
 
     private var running = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastSample = 0L
+    private var lastBytes = 0L
+    private var queueSize = 1
+    @Volatile private var item = 1
+    @Volatile private var successful = false
+    @Volatile private var videoSpeed: Pair<Long, String>? = null
+
+    private val sampleWidget = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val bytes = control.receivedBytes
+            val speed = videoSpeed?.takeIf { now - it.first < 2500 }?.second
+                ?: widgetSpeed(bytes - lastBytes, now - lastSample)
+            lastBytes = bytes
+            lastSample = now
+            WidgetDisplay.show(this@DownloadService, Tile(
+                if (control.paused) Phase.PAUSED else Phase.ACTIVE,
+                state.value?.progress ?: -1, speed, item, queueSize,
+            ))
+            handler.postDelayed(this, 800)
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(sampleWidget)
+        if (running) WidgetDisplay.finish(this, false)
+        super.onDestroy()
+    }
+
     private val manager by lazy { getSystemService(NotificationManager::class.java) }
     private val prefs by lazy { getSharedPreferences("download_history", MODE_PRIVATE) }
 
@@ -76,10 +108,17 @@ class DownloadService : Service() {
         val initial = State(tr("Preparing download", "准备下载", "準備下載"), true)
         startForeground(42, notice(initial))
         state.value = initial
+        queueSize = urls.size
+        item = 1
+        lastSample = android.os.SystemClock.elapsedRealtime()
+        lastBytes = 0L
+        videoSpeed = null
+        successful = false
+        sampleWidget.run()
         val quality = intent.getStringExtra("quality") ?: BEST_QUALITY
         val animation = intent.getStringExtra("animation") ?: "GIF"
         val choices = intent.getStringExtra("media").orEmpty()
-        val interval = intent.getIntExtra("interval", 5).coerceIn(0, 3600)
+        val interval = intent.getIntExtra("interval", DEFAULT_INTERVAL_SECONDS).coerceIn(0, 3600)
         thread(name = "tualo-download") {
             val result =
                 try {
@@ -89,11 +128,14 @@ class DownloadService : Service() {
                     State(when (language) { Language.EN -> "Task interrupted · ${e.message}"; Language.HANT -> "任務中斷：${e.message}"; else -> "任务中断：${e.message}" })
                 }
             android.os.Handler(mainLooper).post {
+                handler.removeCallbacks(sampleWidget)
+                WidgetDisplay.finish(this, successful)
                 running = false
+                val cancelled = control.cancelled
                 control = TransferControl()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
-                state.value = result
+                state.value = result.copy(downloadSucceeded = if (cancelled) null else successful)
             }
         }
         return START_NOT_STICKY
@@ -136,6 +178,7 @@ class DownloadService : Service() {
         }
         checkpoint(0)
         for ((i, url) in urls.withIndex()) {
+            item = i + 1
             val pixiv = detectPlatform(url) == Platform.PIXIV
             val dir =
                 File(
@@ -216,7 +259,11 @@ class DownloadService : Service() {
                                     if (fallback)
                                         File(dir, "html5").apply { check(isDirectory || mkdirs()) }
                                     else dir
-                                video(url, target, output, quality, ::progress, fallback)
+                                try {
+                                    video(url, target, output, quality, ::progress, fallback)
+                                } finally {
+                                    videoSpeed = null
+                                }
                             }
                         save(media)
                     }
@@ -258,6 +305,7 @@ class DownloadService : Service() {
         val summary =
             if (!batch && done == 1) when (language) { Language.EN -> "Saved to gallery · $last"; Language.HANT -> "已儲存到相簿 · $last"; else -> "已保存到相册 · $last" }
             else when (language) { Language.EN -> "Saved $done · Failed ${failed.size} · Canceled $skipped"; Language.HANT -> "成功 $done · 失敗 ${failed.size} · 已取消 $skipped"; else -> "成功 $done · 失败 ${failed.size} · 已取消 $skipped" }
+        successful = done == urls.size
         return State(listOf(summary, firstError).filter { it.isNotBlank() }.joinToString("\n"))
     }
 
@@ -306,6 +354,7 @@ class DownloadService : Service() {
                     line.removePrefix("cover=").takeIf(::validCover)?.let { preview.postValue(it) }
                 val p = if (percent >= 0) percent.toInt().coerceAtMost(100) else -1
                 val speed = Regex("""at\s+(\S+/s)""").find(line)?.groupValues?.get(1)
+                if (speed != null) videoSpeed = android.os.SystemClock.elapsedRealtime() to speed
                 val text =
                     listOfNotNull(
                             if (p < 0) tr("Processing video", "正在处理视频", "正在處理影片") else when (language) { Language.EN -> "Downloading $p%"; Language.HANT -> "下載中 $p%"; else -> "下载中 $p%" },

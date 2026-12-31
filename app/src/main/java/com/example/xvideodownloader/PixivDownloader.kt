@@ -20,6 +20,8 @@ class PixivDownloader(
         val count: Int,
         val original: String,
         val preview: String,
+        val pages: List<String> = emptyList(),
+        val publicLookup: Boolean = false,
     )
 
     private fun <T> read(address: String, action: (InputStream) -> T): T {
@@ -33,8 +35,8 @@ class PixivDownloader(
             val connection = url.openConnection() as HttpURLConnection
             active = connection
             try {
-                connection.connectTimeout = 15000
-                connection.readTimeout = 30000
+                connection.connectTimeout = 5000
+                connection.readTimeout = 8000
                 connection.instanceFollowRedirects = false
                 if (pixivApi(address) && context.platformPrefs.getBoolean("pixiv", false)) {
                     android.webkit.CookieManager.getInstance().getCookie(address)?.let {
@@ -60,24 +62,94 @@ class PixivDownloader(
             response
         }
 
+    private val mirrors get() = context.platformPrefs.getBoolean("pixivMirrors", true)
+
     fun inspect(link: String): Work {
         val id = artId.find(URI(link).path)!!.groupValues[1]
-        val body = api(id).getJSONObject("body")
-        checkLabel(body.optInt("xRestrict") > 0, context.includeSensitive)
-        if (
-            body.optInt("illustType") != 2 &&
-                body.optInt("pageCount", 1) == 1 &&
-                body.optJSONObject("urls")?.optString("original")?.startsWith("https://") != true
-        )
-            error(tr("No original from Pixiv. Sign in under Settings → Content and check account permissions.", "Pixiv 未提供原图，请在「设置 → 内容」登录并确认账号的年龄验证和浏览设置", "Pixiv 未提供原圖，請在「設定 → 內容」登入並確認賬號的年齡驗證和瀏覽設定"))
-        return Work(
-            id,
-            body.optString("title", "Pixiv_$id"),
-            body.getInt("illustType") == 2,
-            body.optInt("pageCount", 1),
-            body.optJSONObject("urls")?.optString("original").orEmpty(),
-            body.optJSONObject("urls")?.optString("regular").orEmpty(),
-        )
+        var count: Int? = null
+        var animated = false
+        var title = "Pixiv_$id"
+        return pixivTry(if (mirrors) listOf("official", "public") else listOf("official")) { route ->
+            control.checkPoint()
+            if (route == "official") {
+                val body = api(id).getJSONObject("body")
+                checkLabel(body.optInt("xRestrict") > 0, context.includeSensitive)
+                animated = body.getInt("illustType") == 2
+                title = body.optString("title", title)
+                val size = body.optInt("pageCount", 1).also { require(it > 0) }
+                count = size
+                val urls = body.optJSONObject("urls")
+                val first = urls?.optString("original").orEmpty()
+                val pages = when {
+                    animated -> emptyList()
+                    size == 1 && first.startsWith("https://") -> listOf(first)
+                    else -> {
+                        val array = api("$id/pages").getJSONArray("body")
+                        check(array.length() == size) { tr("Missing pages", "作品页数不完整", "作品頁數不完整") }
+                        List(size) { array.getJSONObject(it).getJSONObject("urls").getString("original") }
+                    }
+                }
+                pages.forEachIndexed { index, raw ->
+                    val url = source(raw)
+                    require(url.path.substringAfterLast('.').lowercase() in listOf("jpg","jpeg","png","gif","webp"))
+                    if (url.host == "i.pximg.net") require(url.path.contains("/${id}_p$index."))
+                }
+                Work(id, title, animated, size, pages.firstOrNull().orEmpty(), urls?.optString("regular").orEmpty(), pages)
+            } else {
+                // Mirrors cannot certify ratings or supply a frame timeline.
+                check(context.includeSensitive && !animated)
+                val pages = pixivTry(pixivMetadata.ordered(publicPixivHosts)) { host ->
+                    val start = System.nanoTime()
+                    try {
+                        publicPages(id, count) { path -> pixivHead(URL("https://$host$path"), control) }
+                            .also { pixivMetadata.record(host, 1e9 / (System.nanoTime() - start).coerceAtLeast(1)) }
+                    } catch (e: Exception) {
+                        control.checkPoint()
+                        pixivMetadata.record(host, -1.0)
+                        throw e
+                    }
+                }
+                val preview = "https://i.pixiv.cat" + URI(pages.first()).path
+                    .replace("/img-original/", "/img-master/").substringBeforeLast('.') + "_master1200.jpg"
+                Work(id, title, false, pages.size, pages.first(), preview, pages, true)
+            }
+        }
+    }
+
+    private fun fetchPage(work: Work, index: Int, url: URL, file: File, progress: (Int) -> Unit) {
+        val path = runCatching { originalPath(url.toString(), work.id, index) }.getOrNull()
+        val hosts = when {
+            !mirrors || path == null -> listOf(url.host)
+            work.publicLookup -> publicPixivHosts + listOf("i.pixiv.cat", url.host)
+            context.platformPrefs.getBoolean("pixiv", false) -> listOf(url.host) + publicPixivHosts
+            else -> listOf(url.host, "i.pixiv.cat", "i.pixiv.re")
+        }
+        val samplePair = work.publicLookup || !context.platformPrefs.getBoolean("pixiv", false)
+        pixivTry(pixivTransfers.ordered(hosts, samplePair)) { host ->
+            control.checkPoint()
+            val byId = host in publicPixivHosts
+            val address = when {
+                host == url.host -> url
+                byId -> {
+                    val suffix = if (work.count > 1) "-${index + 1}" else ""
+                    URL("https://$host/${work.id}$suffix.jpg")
+                }
+                else -> URL("https://$host$path")
+            }
+            val target = if (host == url.host) file else File(file.parentFile, "$host-${file.name}")
+            val start = System.nanoTime()
+            val before = control.receivedBytes
+            try {
+                fetchFile(address, target, control, if (byId) url.toString() else null, progress)
+                verifyPixivImage(target)
+                if (target != file) check(target.renameTo(file))
+                pixivTransfers.record(host, (control.receivedBytes - before) * 1e9 / (System.nanoTime() - start).coerceAtLeast(1))
+            } catch (e: Exception) {
+                control.checkPoint()
+                pixivTransfers.record(host, -1.0)
+                throw e
+            }
+        }
     }
 
     private fun source(address: String): URL =
@@ -100,14 +172,7 @@ class PixivDownloader(
         DownloadService.preview.postValue(work.preview.takeIf(::validCover))
         val id = work.id
         if (!work.animated) {
-            val pages =
-                if (work.count > 1) {
-                    val array = api("$id/pages").getJSONArray("body")
-                    check(array.length() == work.count) { tr("Missing pages", "作品页数不完整", "作品頁數不完整") }
-                    List(work.count) {
-                        array.getJSONObject(it).getJSONObject("urls").getString("original")
-                    }
-                } else listOf(work.original)
+            val pages = work.pages
             pages.forEachIndexed { index, address ->
                 control.checkPoint()
                 val url = source(address)
@@ -126,7 +191,7 @@ class PixivDownloader(
                 if (saved.isFile && saved.readText() == key) return@forEachIndexed
                 val label = if (work.count > 1) when (language) { Language.EN -> "Original ${index+1}/${work.count}"; Language.HANT -> "原圖 ${index+1}/${work.count}"; else -> "原图 ${index+1}/${work.count}" } else tr("Original", "原图", "原圖")
                 report(label, -1)
-                fetchFile(url, file, control) { report("$label · $it%", it) }
+                fetchPage(work, index, url, file) { report("$label · $it%", it) }
                 save(Media(file, work.title, label))
                 saved.writeText(key)
                 file.delete()

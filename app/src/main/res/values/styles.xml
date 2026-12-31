@@ -7,4 +7,14 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="WidgetBridge" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <style name="SettingsTransition">
+        <item name="android:windowEnterAnimation">@anim/settings_open</item>
+        <item name="android:windowExitAnimation">@anim/settings_close</item>
+    </style>
 </resources>

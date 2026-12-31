@@ -18,6 +18,10 @@ class TransferControl(private val notifyState: (String) -> Unit = {}) {
     var cancelled = false
         private set
 
+    // Count network payload only, excluding resumed bytes and local copies.
+    @Volatile var receivedBytes = 0L
+        internal set
+
     private val lock = Object()
 
     private class Operation(val stop: () -> Unit) {
@@ -109,7 +113,10 @@ fun pageName(id: String, index: Int, count: Int, extension: String): String {
 }
 
 // Resume only when the origin can validate the existing partial representation.
-fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int) -> Unit) {
+fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int) -> Unit) =
+    fetchFile(address, file, control, null, progress)
+
+internal fun fetchFile(address: URL, file: File, control: TransferControl, expectedOrigin: String?, progress: (Int) -> Unit) {
     val part = File(file.path + ".part")
     val metadata = File(file.path + ".validator")
     var connection: HttpURLConnection? = null
@@ -121,8 +128,9 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
             val c = address.openConnection() as HttpURLConnection
             connection = c
             try {
-                c.connectTimeout = 15000
-                c.readTimeout = 30000
+                val pixiv = expectedOrigin != null || address.host in setOf("i.pximg.net", "i.pixiv.cat", "i.pixiv.re")
+                c.connectTimeout = if (pixiv) 5500 else 15000
+                c.readTimeout = if (pixiv) 12000 else 30000
                 c.instanceFollowRedirects = false
                 val fromX = address.host in setOf("pbs.twimg.com", "video.twimg.com")
                 c.setRequestProperty(
@@ -137,6 +145,11 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                     c.setRequestProperty("If-Range", validator)
                 }
                 val status = c.responseCode
+                if (expectedOrigin != null && status in listOf(200, 206)) {
+                    check(c.getHeaderField("X-Origin-Url") == expectedOrigin) {
+                        tr("Pixiv source mismatch", "Pixiv 原图地址不匹配", "Pixiv 原圖位址不符")
+                    }
+                }
                 if (fromX && status in listOf(200, 206)) {
                     val mime = c.contentType.orEmpty().substringBefore(";").lowercase()
                     check(
@@ -181,6 +194,7 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
+                            control.receivedBytes += n
                             size += n
                             if (total > 0) {
                                 val p = (size * 100 / total).toInt().coerceAtMost(100)

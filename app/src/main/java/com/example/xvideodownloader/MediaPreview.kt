@@ -40,7 +40,8 @@ internal fun validCover(raw: String): Boolean {
             host.endsWith(".tiktokcdn-eu.com") ||
             host.endsWith(".hdslb.com") ||
             host.endsWith(".biliimg.com") ||
-            host.endsWith(".pximg.net"))
+            host.endsWith(".pximg.net") ||
+            (host == "i.pixiv.cat" && uri.rawPath.startsWith("/img-master/img/")))
 }
 
 internal fun XItem.previewUrl(): String? {
