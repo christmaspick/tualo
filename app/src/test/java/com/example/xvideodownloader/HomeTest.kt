@@ -18,6 +18,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class HomeTest {
+    @Test @Config(qualifiers = "en-rUS-w390dp-h844dp")
+    fun contentSettingsUsesFixedHeaderAndBackNavigation() {
+        for (useArrow in listOf(true, false)) {
+            Robolectric.buildActivity(AccountsActivity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                val root = activity.window.decorView as ViewGroup
+                val back = root.descendants.single { it.contentDescription == "Back" }
+                assertTrue(back is android.widget.ImageButton)
+                val header = back.parent as ViewGroup
+                assertTrue(header.descendants.filterIsInstance<android.widget.TextView>().any { it.text == "Content" })
+                assertTrue((header.parent as ViewGroup).getChildAt(1) is android.widget.ScrollView)
+                if (useArrow) back.performClick() else activity.onBackPressedDispatcher.onBackPressed()
+                assertTrue(activity.isFinishing)
+            }
+        }
+    }
+
     @Test
     fun launcherIconsSwitchBackToSunny() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()

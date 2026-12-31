@@ -56,7 +56,6 @@ class AccountsActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(container)
-        val gap = (16 * resources.displayMetrics.density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
             val bars =
                 insets.getInsets(
@@ -64,7 +63,7 @@ class AccountsActivity : AppCompatActivity() {
                         WindowInsetsCompat.Type.ime() or
                         WindowInsetsCompat.Type.displayCutout()
                 )
-            view.setPadding(gap + bars.left, bars.top, gap + bars.right, bars.bottom)
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
     }
@@ -76,7 +75,14 @@ class AccountsActivity : AppCompatActivity() {
 
     private fun showOptions() {
         container.removeAllViews()
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(settingsHeader(getString(R.string.content_title)) {
+            onBackPressedDispatcher.onBackPressed()
+        })
+        val gap = (16 * resources.displayMetrics.density).toInt()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(gap, 0, gap, gap)
+        }
         container.addView(ScrollView(this).apply { addView(body) })
         fun note(value: String) {
             body.addView(
@@ -87,7 +93,6 @@ class AccountsActivity : AppCompatActivity() {
                 }
             )
         }
-        body.addView(action(tr("‹  Back to settings", "‹  返回设置", "‹  返回設定")) { finish() })
         fun section(title: String) {
             body.addView(
                 TextView(this).apply {
@@ -218,14 +223,13 @@ class AccountsActivity : AppCompatActivity() {
         container.removeAllViews()
         val web = WebView(this)
         browser = web
-        val row = LinearLayout(this)
         fun close() {
             container.removeView(web)
             web.destroy()
             browser = null
             showOptions()
         }
-        row.addView(action(tr("Back", "返回", "返回")) { if (web.canGoBack()) web.goBack() else close() })
+        val row = settingsHeader("Pixiv") { if (web.canGoBack()) web.goBack() else close() }
         row.addView(
             action(tr("Use session", "使用此会话", "使用此會話")) {
                 if (web.url?.toUri()?.host != "www.pixiv.net") {

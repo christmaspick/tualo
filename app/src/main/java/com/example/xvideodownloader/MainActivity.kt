@@ -981,13 +981,7 @@ open class MainActivity : AppCompatActivity() {
             v.setPadding(b.left,b.top,b.right,b.bottom)
             w
         }
-        root.addView(LinearLayout(this).apply{
-            gravity=Gravity.CENTER_VERTICAL
-            setBackgroundColor(if(dark)panel else Color.rgb(240,238,242))
-            setPadding(dp(6),dp(6),dp(12),dp(6))
-            addView(icon(R.drawable.ic_back,tr("Back", "返回", "返回")){dialog.dismiss()})
-            addView(label(title,22).apply{setPadding(dp(10),0,0,0)})
-        })
+        root.addView(settingsHeader(title) { dialog.dismiss() })
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(24))}
         root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
         build(body,dialog)
