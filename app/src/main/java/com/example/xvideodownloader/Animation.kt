@@ -98,5 +98,5 @@ internal fun checkGif(file: java.io.File) {
             java.io.DataInputStream(stream).readFully(bytes)
             String(bytes, Charsets.US_ASCII)
         }
-    check(header == "GIF87a" || header == "GIF89a") { "源站未提供有效的 GIF 文件" }
+    check(header == "GIF87a" || header == "GIF89a") { tr("Invalid GIF from source", "源站未提供有效的 GIF 文件", "源站未提供有效的 GIF 檔案") }
 }

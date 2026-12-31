@@ -2,7 +2,7 @@
 # Linux x64, JDK 17, ImageMagick, zip, unzip, curl
 set -euo pipefail
 cd "$(dirname "$0")"
-src=$(realpath ../app/src/main/java/com/example/xvideodownloader)
+src=$(realpath shared)
 cache=${CACHE:-"$PWD/build"}
 mkdir -p "$cache"
 cp *.kt *.xml README.md "$cache/"
@@ -20,9 +20,8 @@ maven(){
 }
 for dep in org/jetbrains/kotlin/kotlin-compiler-embeddable/2.2.10/kotlin-compiler-embeddable-2.2.10 org/jetbrains/kotlin/kotlin-script-runtime/2.2.10/kotlin-script-runtime-2.2.10 org/jetbrains/kotlin/kotlin-reflect/1.6.10/kotlin-reflect-1.6.10 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0 org/jetbrains/annotations/13.0/annotations-13.0; do maven compiler "$dep";done
 for dep in org/jetbrains/kotlin/kotlin-stdlib/2.2.10/kotlin-stdlib-2.2.10 org/json/json/20240303/json-20240303 org/jsoup/jsoup/1.18.3/jsoup-1.18.3 com/formdev/flatlaf/3.6.1/flatlaf-3.6.1; do maven "$out/lib" "$dep";done
-sed 's/android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP)/java.util.Base64.getEncoder().encodeToString(image)/' "$src/SearchClient.kt" >SearchClient.kt
 libs=$(echo "$out"/lib/*.jar|tr ' ' :)
-java -cp "compiler/*:$libs" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "$libs" -d "$out/app.jar" "$src"/{KeywordSearch,MoreEngines,Relevance,SearchResults}.kt SearchClient.kt Desktop.kt
+java -cp "compiler/*:$libs" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "$libs" -d "$out/app.jar" "$src"/{KeywordSearch,MoreEngines,Relevance,SearchResults,SearchClient}.kt Desktop.kt
 cp icon.png "$out/"
 if [[ ${1:-} == test ]];then exit;fi
 get 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jre_x64_windows_hotspot_17.0.21.1_2.zip' jre.zip 739d8f2fd286dc2736d55cc8c9260980baefd275ad48cda242335bb0f08e0795

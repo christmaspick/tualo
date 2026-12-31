@@ -17,8 +17,10 @@ internal fun pixivApi(address: String): Boolean {
         uri.rawPath.matches(Regex("""/ajax/illust/\d+(/pages|/ugoira_meta)?"""))
 }
 
+internal class ContentExcluded(message: String) : IllegalStateException(message)
+
 internal fun checkLabel(marked: Boolean, include: Boolean) {
-    check(!marked || include) { "此作品带有敏感内容标记，可在「设置 → 内容」修改偏好" }
+    if (marked && !include) throw ContentExcluded(tr("This post is marked sensitive. Check Settings → Content.", "此作品带有敏感内容标记，可在「设置 → 内容」修改偏好", "此作品帶有敏感內容標記，可在「設定 → 內容」修改偏好"))
 }
 
 internal fun xApiPost(link: XLink, response: JSONObject, include: Boolean): XPost? {

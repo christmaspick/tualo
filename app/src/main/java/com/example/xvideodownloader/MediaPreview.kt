@@ -63,7 +63,7 @@ internal fun previewView(context: Context, height: Int) =
                 cornerRadius = 14 * density
             }
         clipToOutline = true
-        contentDescription = "媒体预览"
+        contentDescription = tr("Media preview", "媒体预览", "媒體預覽")
         scaleType = ImageView.ScaleType.FIT_CENTER
     }
 
@@ -187,7 +187,7 @@ internal fun playPreview(host: android.app.Activity, uri: Uri) {
         android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER),
     )
     val dialog =
-        android.app.AlertDialog.Builder(host).setView(frame).setNegativeButton("关闭", null).create()
+        android.app.AlertDialog.Builder(host).setView(frame).setNegativeButton(tr("Close", "关闭", "關閉"), null).create()
     dialog.setOnDismissListener { player.stopPlayback() }
     player.setOnPreparedListener {
         loader.visibility = android.view.View.GONE
@@ -195,7 +195,7 @@ internal fun playPreview(host: android.app.Activity, uri: Uri) {
     }
     player.setOnErrorListener { _, _, _ ->
         dialog.dismiss()
-        android.widget.Toast.makeText(host, "无法播放预览，请检查文件或网络", android.widget.Toast.LENGTH_SHORT)
+        android.widget.Toast.makeText(host, tr("Cannot play preview. Check file or connection.", "无法播放预览，请检查文件或网络", "無法播放預覽，請檢查檔案或網路"), android.widget.Toast.LENGTH_SHORT)
             .show()
         true
     }

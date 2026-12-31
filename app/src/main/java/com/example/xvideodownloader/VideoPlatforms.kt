@@ -132,11 +132,11 @@ internal fun expandVideo(target: VideoTarget, location: (URI) -> String?): Video
         val uri = URI(current.address)
         val next = location(uri)?.let { uri.resolve(it) }?.let(::videoTarget)
         check(next != null && next.platform == target.platform && next != current) {
-            "短链接无法展开，请粘贴原作品的完整链接"
+            tr("Cannot expand short link. Paste the full link.", "短链接无法展开，请粘贴原作品的完整链接", "短連結無法展開，請貼上原作品的完整連結")
         }
         current = next
     }
-    check(!current.short) { "短链接跳转次数过多，请粘贴完整链接" }
+    check(!current.short) { tr("Too many redirects. Paste the full link.", "短链接跳转次数过多，请粘贴完整链接", "短連結跳轉次數過多，請貼上完整連結") }
     return current
 }
 
@@ -215,7 +215,7 @@ internal fun Context.videoRequest(
 internal fun videoDetails(raw: String): org.json.JSONObject {
     val data = org.json.JSONObject(raw)
     val entry = data.optJSONArray("entries")?.optJSONObject(0) ?: data
-    check((entry.optJSONArray("formats")?.length() ?: 0) > 0) { "该帖子没有可供下载的视频" }
+    check((entry.optJSONArray("formats")?.length() ?: 0) > 0) { tr("No downloadable video", "该帖子没有可供下载的视频", "該帖子沒有可供下載的影片") }
     return entry
 }
 

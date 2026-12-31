@@ -28,13 +28,13 @@ internal fun sanitizeLog(raw: String): String {
                 Regex(
                     """(?im)(?:authorization|cookie|api[_ -]?key|password|token|secret|signature|session[_-]?id)["']?\s*[:=]\s*[^\r\n]*"""
                 ),
-                "[凭据已隐藏]",
+                tr("[Credentials hidden]", "[凭据已隐藏]", "[憑據已隱藏]"),
             )
             .replace(Regex("""(?:/storage/|/data/|/sdcard/)\S+"""), "[路径已隐藏]")
             .replace(Regex("""[a-zA-Z0-9_-]{32,}"""), "[已隐藏]")
             .replace(Regex("""\s+"""), " ")
             .trim()
-    return clean.takeLast(600).ifBlank { "未提供详细错误信息" }
+    return clean.takeLast(600).ifBlank { tr("No error details", "未提供详细错误信息", "未提供詳細錯誤資訊") }
 }
 
 internal fun readEntries(json: String): List<LogEntry> {
@@ -98,18 +98,18 @@ internal object ErrorLog {
         list.adapter = adapter
         val dialog =
             AlertDialog.Builder(activity)
-                .setTitle("日志")
+                .setTitle(tr("Logs", "日志", "日誌"))
                 .setView(list)
-                .setPositiveButton("关闭", null)
-                .setNeutralButton("清空日志", null)
+                .setPositiveButton(tr("Close", "关闭", "關閉"), null)
+                .setNeutralButton(tr("Clear logs", "清空日志", "清空日誌"), null)
                 .create()
         fun refresh() {
             val rows = readEntries(raw(prefs))
-            dialog.setTitle("日志 · ${rows.size}")
+            dialog.setTitle(when (language) { Language.EN -> "Logs · ${rows.size}"; Language.HANT -> "日誌 · ${rows.size}"; else -> "日志 · ${rows.size}" })
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = rows.isNotEmpty()
             adapter.setNotifyOnChange(false)
             adapter.clear()
-            if (rows.isEmpty()) adapter.add("暂无错误记录")
+            if (rows.isEmpty()) adapter.add(tr("No errors recorded", "暂无错误记录", "暫無錯誤記錄"))
             rows.forEach { item ->
                 adapter.add(
                     "${item.area}  ·  v${item.version}\n${date.format(Date(item.time))}\n${item.detail}"
@@ -130,17 +130,17 @@ internal object ErrorLog {
             val text = adapter.getItem(index) ?: return@setOnItemClickListener
             val detail =
                 AlertDialog.Builder(activity)
-                    .setTitle("错误详情")
+                    .setTitle(tr("Error details", "错误详情", "錯誤詳情"))
                     .setMessage(text)
-                    .setPositiveButton("关闭", null)
+                    .setPositiveButton(tr("Close", "关闭", "關閉"), null)
                     .show()
             detail.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
         }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             AlertDialog.Builder(activity)
-                .setMessage("清空全部日志？下载历史和相册文件会保留。")
-                .setPositiveButton("清空") { _, _ -> clear(prefs) }
-                .setNegativeButton("取消", null)
+                .setMessage(tr("Clear all logs? History and saved files will remain.", "清空全部日志？下载历史和相册文件会保留。", "清空全部日誌？下載歷史和相簿檔案會保留。"))
+                .setPositiveButton(tr("Clear", "清空", "清空")) { _, _ -> clear(prefs) }
+                .setNegativeButton(tr("Cancel", "取消", "取消"), null)
                 .show()
         }
     }

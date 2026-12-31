@@ -1,6 +1,24 @@
 <resources>
-    <string name="batch_count">已识别 %1$d 条不同链接，下载时将逐一解析</string>
-    <string name="about_version">当前版本  %1$s\n构建号  %2$d\n版本类型  %3$s</string>
-    <string name="widget_action">↓  粘贴并下载</string>
     <string name="project_url" translatable="false">https://github.com/christmaspick/tualo</string>
+    <string name="widget_title">Tualo · Paste and download</string>
+    <string name="content_title">Content</string>
+    <string name="batch_count">%1$d unique links will be processed in order</string>
+    <string name="about_version">Version  %1$s\nBuild  %2$d\nEdition  %3$s</string>
+    <string name="widget_action">↓  Paste and download</string>
+    <string-array name="guide_titles">
+        <item>Supported platforms</item>
+        <item>Format conversion</item>
+    </string-array>
+    <string-array name="guide_texts">
+        <item>Copy a link or share text from X, Bilibili, Pixiv, Douyin, TikTok, Reddit or Bluesky. Enter one link per line, up to 100. Only save media you have permission to download.</item>
+        <item>Extract the first audio track from a video as MP3 (default), M4A or WAV. Convert short MP4, MOV, WebM or MKV clips to silent GIFs. Word to PDF supports DOCX text, headings, images and simple tables up to 32 MB, or text from older DOC files. Complex layouts may change. Conversion runs locally and preserves the original.</item>
+    </string-array>
+    <string name="format_title">Format</string>
+    <string name="format_summary">Video quality, animation format and batch delay</string>
+    <string name="audio_format">Audio format</string>
+    <string-array name="conversion_modes">
+        <item>Video to GIF</item>
+        <item>Word to PDF</item>
+        <item>Extract audio</item>
+    </string-array>
 </resources>

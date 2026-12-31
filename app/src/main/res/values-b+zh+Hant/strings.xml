@@ -1,0 +1,23 @@
+<resources>
+    <string name="widget_title">圖撈 · 貼上並下載</string>
+    <string name="content_title">內容</string>
+    <string name="batch_count">已識別 %1$d 條不同連結，下載時將逐一解析</string>
+    <string name="about_version">當前版本  %1$s\n構建號  %2$d\n版本型別  %3$s</string>
+    <string name="widget_action">↓  貼上並下載</string>
+    <string-array name="guide_titles">
+        <item>支援</item>
+        <item>格式轉換</item>
+    </string-array>
+    <string-array name="guide_texts">
+        <item>支援 X、Bilibili、Pixiv、抖音、TikTok、Reddit 和 Bluesky。複製作品連結或分享文字，每行一條，每批最多 100 條。僅儲存有權下載的內容。</item>
+        <item>可從影片中擷取第一條音軌，預設儲存為 MP3，也可選擇 M4A 或 WAV。影片轉 GIF 支援 MP4、MOV、WebM、MKV 等格式，不保留聲音。Word 轉 PDF 支援 32 MB 內的 DOCX 正文、標題、常見插圖及簡表，舊版 DOC 提取正文。複雜排版可能變化。轉換在本機完成，保留原始檔。</item>
+    </string-array>
+    <string name="format_title">格式</string>
+    <string name="format_summary">畫質、動圖格式、批次間隔</string>
+    <string name="audio_format">音訊格式</string>
+    <string-array name="conversion_modes">
+        <item>影片轉 GIF</item>
+        <item>Word 轉 PDF</item>
+        <item>擷取音訊</item>
+    </string-array>
+</resources>

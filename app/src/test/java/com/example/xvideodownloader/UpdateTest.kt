@@ -11,6 +11,15 @@ class UpdateTest {
         """{"versionCode":17,"version":"1.7.1","commit":"$commit","bytes":3,"sha256":"$hash"}"""
 
     @Test
+    fun localizedNotesAndFallback() {
+        val localized = manifest.dropLast(1) + ""","notes":{"zh-Hant":"新版","en":"New features"}}"""
+        val offer = requireNotNull(newerRelease(localized, 16))
+        assertEquals("新版", offer.details("zh-Hant"))
+        assertEquals("New features", offer.details("zh-Hans"))
+        assertNull(newerRelease(manifest, 16)?.details("en"))
+    }
+
+    @Test
     fun noDowngradeOrRepeat() {
         assertNull(newerRelease(manifest, 17))
         assertNull(newerRelease(manifest, 18))

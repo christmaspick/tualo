@@ -1,7 +1,12 @@
 {
-  "versionCode": 21,
-  "version": "1.10.0",
-  "commit": "7c21b4975b15a9c4e33f4a3813d3987cc3fd5c9f",
-  "bytes": 59352526,
-  "sha256": "cce69d24ad1d44c98c3c1849b19380705320324edbb97d0bea807ca80e96bb80"
+  "versionCode": 22,
+  "version": "2.0.0",
+  "commit": "0c8ef0a83e94835acdf43d0792140af0ca6e974d",
+  "bytes": 59302276,
+  "sha256": "e3762709d5781884d8ded45a22cb6430814e0867d9faa6e39f525c20b3dadc65",
+  "notes": {
+    "zh-Hans": "新增探头猫、黑底图标和居中圆形下载键。整合顶栏和设置，移除安卓搜图。支持简中、繁中和英语。视频可提取为 MP3、M4A 或 WAV。更新前可先查看说明，再选择下载。",
+    "zh-Hant": "新增探頭貓、黑底圖示與置中圓形下載鍵。整合工具列及設定，移除 Android 搜圖。支援簡中、繁中與英文。可將影片音訊擷取為 MP3、M4A 或 WAV。檢視更新說明後再決定是否下載。",
+    "en": "New cat mascot, black launcher icon and round download button. Simplified toolbar and settings. Removed Android image search. Added English and two Chinese locales, MP3/M4A/WAV audio extraction and release notes before downloading updates."
+  }
 }

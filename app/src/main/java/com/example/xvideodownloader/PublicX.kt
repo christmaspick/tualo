@@ -81,11 +81,11 @@ internal fun resolvePublic(
                     PublicX.VX -> vxPost(request.link, json, request.include)
                 }
             if (post != null) return post.copy(provider = source.label)
-            failure(source, "未返回可用媒体")
+            failure(source, tr("No media available", "未返回可用媒体", "未返回可用媒體"))
         } catch (e: java.io.IOException) {
             failure(source, e.javaClass.simpleName)
         } catch (_: org.json.JSONException) {
-            failure(source, "返回格式异常")
+            failure(source, tr("Invalid response format", "返回格式异常", "返回格式異常"))
         }
     }
     return null

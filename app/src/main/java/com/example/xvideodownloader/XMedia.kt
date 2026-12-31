@@ -78,7 +78,7 @@ internal data class XItem(
                 compareBy<XSource> { it.width.toLong() * it.height }
                     .thenBy { it.height }
                     .thenBy { it.rate }
-            ) ?: error("没有符合要求的画质，请选择最高画质后重试")
+            ) ?: error(tr("Quality unavailable. Retry with Best quality.", "没有符合要求的画质，请选择最高画质后重试", "沒有符合要求的畫質，請選擇最高畫質後重試"))
     }
 }
 
@@ -101,7 +101,7 @@ internal data class XPost(val id: String, val items: List<XItem>, val provider: 
 
     val summary
         get() =
-            "X · 视频 ${items.count { it.kind=="视频" }} 个 · 图片 ${items.count { it.kind=="图片" }} 张 · 动图 ${items.count { it.kind=="动图" }} 个"
+            "X · " + items.groupingBy { it.displayKind }.eachCount().entries.joinToString(" · ") { "${it.key} × ${it.value}" }
 
     fun download(
         context: Context,
@@ -124,19 +124,19 @@ internal data class XPost(val id: String, val items: List<XItem>, val provider: 
             val convert = item.animated && source.extension == "mp4"
             val label =
                 when {
-                    source.extension == "gif" -> "原始 GIF"
-                    convert -> "GIF · ${source.resolution}（转换）"
-                    item.video -> "视频 · ${source.resolution}"
-                    else -> imageSizes[source.url.query?.substringAfter("name=")] ?: "原图"
+                    source.extension == "gif" -> tr("Original GIF", "原始 GIF", "原始 GIF")
+                    convert -> when (language) { Language.EN -> "GIF · ${source.resolution} (converted)"; Language.HANT -> "GIF · ${source.resolution}（轉換）"; else -> "GIF · ${source.resolution}（转换）" }
+                    item.video -> when (language) { Language.EN -> "Video · ${source.resolution}"; Language.HANT -> "影片 · ${source.resolution}"; else -> "视频 · ${source.resolution}" }
+                    else -> imageSizes[source.url.query?.substringAfter("name=")] ?: tr("Original", "原图", "原圖")
                 } + " ${i+1}/${selected.size}"
             report(label, -1)
             fetchFile(source.url, file, control) { report("$label · $it%", it) }
             if (source.extension == "gif") checkGif(file)
             val output =
                 if (convert) {
-                    report("正在按原分辨率转换 GIF", -1)
+                    report(tr("Converting GIF at original resolution", "正在按原分辨率转换 GIF", "正在按原解析度轉換 GIF"), -1)
                     val gif = File(dir, "$name.gif")
-                    encodeAnimation(context, control, gif, gifArgs(file.name, gif.name))
+                    encodeMedia(context, control, gif, gifArgs(file.name, gif.name))
                     gif
                 } else file
             save(Media(output, name, label))
@@ -274,7 +274,7 @@ internal fun Context.lookupX(
         if (!download) recent.put(request, postFromPublic, android.os.SystemClock.elapsedRealtime())
         return postFromPublic
     }
-    if (issues.isNotEmpty()) ErrorLog.add(this, "X · 公开解析", issues.joinToString("，"))
+    if (issues.isNotEmpty()) ErrorLog.add(this, tr("X · Public provider", "X · 公开解析", "X · 公開解析"), issues.joinToString("，"))
     control.checkPoint()
     XAccount.lookup(this, link, control)?.let {
         return it
@@ -303,9 +303,10 @@ internal fun Context.lookupX(
                 parseX(link, data)
             } catch (e: Exception) {
                 // Do not retry an explicit authentication or rate-limit refusal.
+                if (e is ContentExcluded) throw e
                 if (
                     Regex(
-                            "(?i)带有敏感内容标记|NSFW|authentication|login required|protected tweet|HTTP Error 429"
+                            "(?i)NSFW|authentication|login required|protected tweet|HTTP Error 429"
                         )
                         .containsMatchIn(e.message.orEmpty())
                 )

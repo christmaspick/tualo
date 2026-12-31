@@ -16,7 +16,7 @@ internal data class WordBlock(
 
 internal fun ZipFile.part(path: String, limit: Int): ByteArray? {
     val entry = getEntry(path) ?: return null
-    require(entry.size in 0L..limit.toLong()) { "文档内部数据过大" }
+    require(entry.size in 0L..limit.toLong()) { tr("Document data too large", "文档内部数据过大", "文件內部資料過大") }
     val bytes = ByteArray(entry.size.toInt())
     getInputStream(entry).use { java.io.DataInputStream(it).readFully(bytes) }
     return bytes
@@ -41,10 +41,10 @@ internal fun wordBlocks(file: File): List<WordBlock> {
                         .associate { r -> r.attr("Id") to "word/" + r.attr("Target") }
                 }
                 .orEmpty()
-        val xml = zip.part("word/document.xml", 4 * 1024 * 1024) ?: error("未找到 Word 正文")
+        val xml = zip.part("word/document.xml", 4 * 1024 * 1024) ?: error(tr("Missing Word document body", "未找到 Word 正文", "未找到 Word 正文"))
         val body =
             Jsoup.parse(String(xml), "", Parser.xmlParser()).getElementsByTag("w:body").first()
-                ?: error("无法读取正文")
+                ?: error(tr("Cannot read document body", "无法读取正文", "無法讀取正文"))
         val blocks = mutableListOf<WordBlock>()
         for (node in body.children()) {
             if (node.tagName() == "w:tbl") {
@@ -111,7 +111,7 @@ private class CompoundDoc(private val data: ByteArray) {
         when (bytes.getShort(30).toInt()) {
             9 -> 512
             12 -> 4096
-            else -> error("无法读取 DOC 文件")
+            else -> error(tr("Cannot read DOC", "无法读取 DOC 文件", "無法讀取 DOC 檔案"))
         }
     private val count = data.size / size - 1
     private val fat = IntArray(count)
@@ -144,7 +144,7 @@ private class CompoundDoc(private val data: ByteArray) {
     private val directory: ByteBuffer
 
     init {
-        require(bytes.getLong(0) == 0xe11ab1a1e011cfd0UL.toLong()) { "需要 DOC 或 DOCX 文件" }
+        require(bytes.getLong(0) == 0xe11ab1a1e011cfd0UL.toLong()) { tr("Choose a DOC or DOCX file", "需要 DOC 或 DOCX 文件", "需要 DOC 或 DOCX 檔案") }
         val sectors = bytes.getInt(44)
         require(sectors in 1..count)
         var cursor = 76
@@ -189,23 +189,23 @@ private class CompoundDoc(private val data: ByteArray) {
             require(result.size == length)
             return ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN)
         }
-        error("不支持此 DOC 版本")
+        error(tr("Unsupported DOC version", "不支持此 DOC 版本", "不支援此 DOC 版本"))
     }
 }
 
 internal fun legacyText(data: ByteArray): String {
-    require(data.size <= 32 * 1024 * 1024) { "DOC 文件过大" }
+    require(data.size <= 32 * 1024 * 1024) { tr("DOC file too large", "DOC 文件过大", "DOC 檔案過大") }
     require(
         data.size >= 512 &&
             ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getLong(0) ==
                 0xe11ab1a1e011cfd0UL.toLong()
     ) {
-        "文件不是有效的 Word 97–2003 文档"
+        tr("Invalid Word 97–2003 document", "文件不是有效的 Word 97–2003 文档", "檔案不是有效的 Word 97–2003 文件")
     }
     val doc = CompoundDoc(data)
     val word = doc.stream("WordDocument")
     val flags = word.getShort(10).toInt()
-    require(flags and 0x100 == 0) { "不支持加密文档" }
+    require(flags and 0x100 == 0) { tr("Encrypted documents are unsupported", "不支持加密文档", "不支援加密文件") }
     val chars = word.getInt(76)
     require(chars in 1..2_000_000)
     val table = doc.stream(if (flags and 0x200 != 0) "1Table" else "0Table")

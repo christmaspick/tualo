@@ -36,7 +36,7 @@ class TransferControl(private val notifyState: (String) -> Unit = {}) {
             if (cancelled) return
             cancelled = cancel
             paused = !cancel && !paused
-            notifyState(if (cancel) "正在取消…" else if (paused) "已暂停" else "正在继续…")
+            notifyState(if (cancel) tr("Canceling…", "正在取消…", "正在取消…") else if (paused) tr("Paused", "已暂停", "已暫停") else tr("Resuming…", "正在继续…", "正在繼續…"))
             lock.notifyAll()
             if (!paused && !cancel) return
             val op = active ?: return
@@ -144,7 +144,7 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                             (if (address.host == "pbs.twimg.com") mime.startsWith("image/")
                             else mime == "video/mp4")
                     ) {
-                        "X 未返回有效的媒体文件"
+                        tr("Invalid X media", "X 未返回有效的媒体文件", "X 未返回有效的媒體檔案")
                     }
                 }
                 val tag =
@@ -166,7 +166,7 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                     metadata.delete()
                     continue
                 }
-                check(status == 200 || append) { "媒体请求失败（HTTP $status）" }
+                check(status == 200 || append) { when (language) { Language.EN -> "Media request failed (HTTP $status)"; Language.HANT -> "媒體請求失敗（HTTP $status）"; else -> "媒体请求失败（HTTP $status）" } }
                 val total =
                     if (append) range!![3].toLong()
                     else c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
@@ -188,10 +188,10 @@ fun fetchFile(address: URL, file: File, control: TransferControl, progress: (Int
                                 last = p
                             }
                         }
-                        check(size > 0 && (total < 0 || size == total)) { "文件不完整，可重试续传" }
+                        check(size > 0 && (total < 0 || size == total)) { tr("Incomplete file. Retry to resume.", "文件不完整，可重试续传", "檔案不完整，可重試續傳") }
                     }
                 }
-                check(part.renameTo(file)) { "临时文件无法保存" }
+                check(part.renameTo(file)) { tr("Cannot save temporary file", "临时文件无法保存", "臨時檔案無法儲存") }
                 metadata.delete()
                 break
             } finally {

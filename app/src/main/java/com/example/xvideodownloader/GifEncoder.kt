@@ -3,7 +3,7 @@ package com.example.xvideodownloader
 import android.content.Context
 import java.io.File
 
-internal fun encodeAnimation(
+internal fun encodeMedia(
     context: Context,
     control: TransferControl,
     output: File,
@@ -29,7 +29,7 @@ internal fun encodeAnimation(
                 .start()
         running = process
         val log = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.waitFor() == 0 && output.length() > 0) { "动图编码失败 ${log.takeLast(180)}" }
+        check(process.waitFor() == 0 && output.length() > 0) { when (language) { Language.EN -> "Encoding failed ${log.takeLast(180)}"; Language.HANT -> "媒體編碼失敗 ${log.takeLast(180)}"; else -> "媒体编码失败 ${log.takeLast(180)}" } }
     }
 
     if (output.extension == "gif") checkGif(output)

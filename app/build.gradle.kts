@@ -5,13 +5,16 @@ plugins {
 android {
     namespace = "com.example.xvideodownloader"
     compileSdk = 37
+    testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets.getByName("test").kotlin.srcDir("../desktop/shared")
     buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId = "com.example.xvideodownloader"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 37
-        versionCode = 21
-        versionName = "1.10.0"
+        versionCode = 22
+        versionName = "2.0.0"
     }
     splits {
         abi {
@@ -44,11 +47,12 @@ android {
 }
 
 dependencies {
-    implementation("androidx.drawerlayout:drawerlayout:1.1.1")
     implementation("org.jsoup:jsoup:1.18.3")
-    implementation("androidx.exifinterface:exifinterface:1.4.1")
     testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

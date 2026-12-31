@@ -11,7 +11,9 @@ internal data class UpdateInfo(
     val commit: String,
     val bytes: Long,
     val hash: String,
+    val notes:Map<String,String> = emptyMap(),
 ) {
+    fun details(tag:String)=notes[tag]?:notes["en"]?:notes.values.firstOrNull()
     val filename
         get() = "tualo-$version-arm64-v8a-release.apk"
 }
@@ -28,6 +30,9 @@ internal fun newerRelease(raw: String, installed: Int): UpdateInfo? {
             j.getString("commit"),
             j.get("bytes").toString().toLong(),
             j.getString("sha256"),
+            listOf("en","zh-Hans","zh-Hant").mapNotNull { tag ->
+                j.optJSONObject("notes")?.optString(tag,"")?.trim()?.take(2400)?.takeIf{it.isNotBlank()}?.let{tag to it}
+            }.toMap(),
         )
     require(
         u.version.matches(Regex("""\d{1,5}\.\d{1,5}\.\d{1,5}""")) &&
@@ -47,7 +52,7 @@ internal fun UpdateInfo.copyChecked(input: InputStream, out: OutputStream?, repo
         val n = input.read(buf)
         if (n < 0) break
         total += n
-        check(total <= bytes) { "安装包大小异常" }
+        check(total <= bytes) { tr("Unexpected package size", "安装包大小异常", "安裝包大小異常") }
         digest.update(buf, 0, n)
         out?.write(buf, 0, n)
         val progress = (total * 100 / bytes).toInt()
@@ -57,6 +62,6 @@ internal fun UpdateInfo.copyChecked(input: InputStream, out: OutputStream?, repo
         }
     }
     check(total == bytes && digest.digest().joinToString("") { "%02x".format(it) } == hash) {
-        "安装包校验失败，请重新检查更新"
+        tr("Verification failed. Check for updates again.", "安装包校验失败，请重新检查更新", "安裝包校驗失敗，請重新檢查更新")
     }
 }

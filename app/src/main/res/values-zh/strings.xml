@@ -1,0 +1,23 @@
+<resources>
+    <string name="widget_title">图捞 · 粘贴并下载</string>
+    <string name="content_title">内容</string>
+    <string name="batch_count">已识别 %1$d 条不同链接，下载时将逐一解析</string>
+    <string name="about_version">当前版本  %1$s\n构建号  %2$d\n版本类型  %3$s</string>
+    <string name="widget_action">↓  粘贴并下载</string>
+    <string-array name="guide_titles">
+        <item>支持</item>
+        <item>格式转换</item>
+    </string-array>
+    <string-array name="guide_texts">
+        <item>支持 X、Bilibili、Pixiv、抖音、TikTok、Reddit 和 Bluesky。复制作品链接或分享文本，每行一条，每批最多 100 条。仅保存有权下载的内容。</item>
+        <item>可从视频中提取第一条音轨，默认保存为 MP3，也可选择 M4A 或 WAV。视频转 GIF 支持 MP4、MOV、WebM、MKV 等格式，不保留声音。Word 转 PDF 支持 32 MB 内的 DOCX 正文、标题、常见插图及简表，旧版 DOC 提取正文。复杂排版可能变化。转换在本机完成，保留源文件。</item>
+    </string-array>
+    <string name="format_title">格式</string>
+    <string name="format_summary">画质、动图格式、批量间隔</string>
+    <string name="audio_format">音频格式</string>
+    <string-array name="conversion_modes">
+        <item>视频转 GIF</item>
+        <item>Word 转 PDF</item>
+        <item>提取音频</item>
+    </string-array>
+</resources>

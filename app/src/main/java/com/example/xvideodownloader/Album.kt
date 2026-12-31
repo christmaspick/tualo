@@ -15,7 +15,7 @@ internal data class Album(val id: String, val title: String, val photos: List<Ph
         if (choice.isBlank() || choice == "album:$id:all") return photos.indices.toList()
         val index = choice.substringAfterLast(':').toIntOrNull()
         check(index != null && index in photos.indices && choice == "album:$id:$index") {
-            "图集已变化，请重新解析"
+            tr("Album changed. Analyze again.", "图集已变化，请重新解析", "圖集已變化，請重新解析")
         }
         return listOf(index)
     }
@@ -74,9 +74,9 @@ internal fun parseAlbum(html: String, target: VideoTarget): Album {
                 ?: doc.getElementById("SIGI_STATE")?.data()?.let {
                     JSONObject(it).optJSONObject("ItemModule")?.optJSONObject(id)
                 }
-        } ?: error("没有找到对应的公开图集")
+        } ?: error(tr("Public album not found", "没有找到对应的公开图集", "沒有找到對應的公開圖集"))
     val images = (if (dy) item else item.optJSONObject("imagePost"))?.optJSONArray("images")
-    check(images != null && images.length() in 1..100) { "未获取到可下载的图集，请检查作品链接和可见性" }
+    check(images != null && images.length() in 1..100) { tr("No downloadable album. Check the link and visibility.", "未获取到可下载的图集，请检查作品链接和可见性", "未獲取到可下載的圖集，請檢查作品連結和可見性") }
     val photos =
         (0 until images.length()).map { i ->
             val image = images.getJSONObject(i)
@@ -102,10 +102,10 @@ internal fun parseAlbum(html: String, target: VideoTarget): Album {
             val h = image.optInt("height")
             Photo(sources, if (w > 0 && h > 0) "$w × $h" else "")
         }
-    check(photos.any { it.sources.isNotEmpty() }) { "平台未提供可保存的图集图片" }
+    check(photos.any { it.sources.isNotEmpty() }) { tr("No images available to save", "平台未提供可保存的图集图片", "平臺未提供可儲存的圖集圖片") }
     return Album(
         id,
-        item.optString("desc").ifBlank { target.platform.label + " 图集" }.take(90),
+        item.optString("desc").ifBlank { target.platform.label + tr(" album", " 图集", " 圖集") }.take(90),
         photos,
     )
 }
@@ -143,7 +143,7 @@ private fun readAlbum(target: VideoTarget, control: TransferControl): Album {
                         else
                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
                     )
-                    check(c.responseCode == 200) { "图集请求失败（HTTP ${c.responseCode}）" }
+                    check(c.responseCode == 200) { when (language) { Language.EN -> "Album request failed (HTTP ${c.responseCode})"; Language.HANT -> "圖集請求失敗（HTTP ${c.responseCode}）"; else -> "图集请求失败（HTTP ${c.responseCode}）" } }
                     val html =
                         c.inputStream.bufferedReader().use { r ->
                             val out = StringBuilder()
@@ -151,7 +151,7 @@ private fun readAlbum(target: VideoTarget, control: TransferControl): Album {
                             while (true) {
                                 val n = r.read(buf)
                                 if (n < 0) break
-                                check(out.length + n <= 8_000_000) { "图集页面过大" }
+                                check(out.length + n <= 8_000_000) { tr("Album page too large", "图集页面过大", "圖集頁面過大") }
                                 out.append(buf, 0, n)
                             }
                             out.toString()
@@ -166,7 +166,7 @@ private fun readAlbum(target: VideoTarget, control: TransferControl): Album {
             if (page == pages.last()) throw e
         }
     }
-    error("图集暂不可用")
+    error(tr("Album unavailable", "图集暂不可用", "圖集暫不可用"))
 }
 
 internal fun <T> routeMedia(
@@ -195,7 +195,7 @@ internal fun photoExtension(bytes: ByteArray): String {
         magic.startsWith("RIFF") && magic.startsWith("WEBP", 8) -> "webp"
         magic.startsWith("GIF87a") || magic.startsWith("GIF89a") -> "gif"
         magic.startsWith("ftypavif", 4) -> "avif"
-        else -> error("图片格式不可用")
+        else -> error(tr("Image format unavailable", "图片格式不可用", "圖片格式不可用"))
     }
 }
 
@@ -215,7 +215,7 @@ internal fun Album.download(
         val done = File(dir, "$name.saved")
         if (done.exists()) continue
         val photo = photos[i]
-        val label = "第 ${i+1}/${photos.size} 张"
+        val label = when (language) { Language.EN -> "Image ${i+1}/${photos.size}"; Language.HANT -> "第 ${i+1}/${photos.size} 張"; else -> "第 ${i+1}/${photos.size} 张" }
         var ready: File? = null
         for ((j, url) in photo.sources.withIndex()) {
             preview(url)
@@ -247,5 +247,8 @@ internal fun Album.download(
         done.createNewFile()
         ready.delete()
     }
-    check(failed.isEmpty()) { "第 ${failed.joinToString("、")} 张未保存，请重试。已保存的图片会跳过" }
+    check(failed.isEmpty()) {
+        val ids = failed.joinToString(", ")
+        tr("Retry missing images ($ids). Saved images will be skipped.", "第 ${ids} 张未保存，请重试。已保存的图片会跳过", "請重試未儲存的圖片（$ids），已儲存的圖片會略過。")
+    }
 }

@@ -115,7 +115,7 @@ internal object XAccount {
         val data = store.read()
         val token = data["access"] ?: return null
         if (data.getValue("expires").toLong() > System.currentTimeMillis() + 60000) return token
-        val refresh = data["refresh"]?.takeIf { it.isNotBlank() } ?: error("X 授权已过期")
+        val refresh = data["refresh"]?.takeIf { it.isNotBlank() } ?: error(tr("X authorization expired", "X 授权已过期", "X 授權已過期"))
         return exchange(
             store,
             data.getValue("client"),
@@ -125,7 +125,7 @@ internal object XAccount {
 
     fun lookup(context: Context, link: XLink, control: TransferControl): XPost? {
         val token =
-            runCatching { access(context) }.getOrElse { error("X 授权已失效或网络异常，请在「设置 → 内容」重新授权") }
+            runCatching { access(context) }.getOrElse { error(tr("Check your connection and reauthorize X under Settings → Content", "X 授权已失效或网络异常，请在「设置 → 内容」重新授权", "X 授權已失效或網路異常，請在「設定 → 內容」重新授權")) }
                 ?: return null
         var active: HttpURLConnection? = null
         return control.interruptible({ active?.disconnect() }) {
@@ -146,9 +146,9 @@ internal object XAccount {
                             JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                         xApiPost(link, response, context.includeSensitive)
                     }
-                    401 -> error("X 授权已失效，请在「设置 → 内容」重新授权")
+                    401 -> error(tr("Reauthorize X under Settings → Content", "X 授权已失效，请在「设置 → 内容」重新授权", "X 授權已失效，請在「設定 → 內容」重新授權"))
                     402,
-                    403 -> error("X 接口额度或账号权限不足，请检查开发者应用、年龄验证和内容设置")
+                    403 -> error(tr("Check X API quota, app permissions, age verification and content settings", "X 接口额度或账号权限不足，请检查开发者应用、年龄验证和内容设置", "X 介面額度或賬號許可權不足，請檢查開發者應用、年齡驗證和內容設定"))
                     429 -> error("HTTP 429")
                     else -> null
                 }

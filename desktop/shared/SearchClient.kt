@@ -182,7 +182,7 @@ class SearchClient(
                 Engine.VISION -> {
                     val apiKey = key("Vision")
                     val content =
-                        android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP)
+                        java.util.Base64.getEncoder().encodeToString(image)
                     val json =
                         """{"requests":[{"image":{"content":"$content"},"features":[{"type":"WEB_DETECTION","maxResults":24}]}]}"""
                     SearchRequest(

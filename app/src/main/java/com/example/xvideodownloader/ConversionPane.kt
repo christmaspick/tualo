@@ -26,7 +26,20 @@ internal data class ConvertState(
 
 internal class ConversionModel(private val app: Application) : AndroidViewModel(app) {
     val state = MutableLiveData(ConvertState())
-    var doc = false
+    var mode = ConversionMode.GIF
+    val doc get() = mode == ConversionMode.PDF
+    var audioFormat = AudioFormat.MP3
+    val mime get() = when (mode) {
+        ConversionMode.GIF -> "image/gif"
+        ConversionMode.PDF -> "application/pdf"
+        ConversionMode.AUDIO -> audioFormat.mime
+    }
+    fun changeAudioFormat(format:AudioFormat){
+        if (audioFormat == format || state.value?.busy == true) return
+        audioFormat = format
+        state.value?.output?.delete()
+        state.value=ConvertState()
+    }
     var input: Uri? = null
     var name = ""
     var choice = 0
@@ -50,8 +63,8 @@ internal class ConversionModel(private val app: Application) : AndroidViewModel(
                         .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { if (it.moveToFirst()) it.getString(0) else null }
                 }
-                .getOrNull() ?: if (doc) "文档" else "视频"
-        state.value = ConvertState("文件已就绪")
+                .getOrNull() ?: if (doc) tr("Document", "文档", "文件") else "视频"
+        state.value = ConvertState(tr("File ready","文件已就绪","檔案已就緒"))
     }
 
     fun cancel() {
@@ -62,12 +75,13 @@ internal class ConversionModel(private val app: Application) : AndroidViewModel(
         val uri = input ?: return
         if (state.value?.busy == true) return
         val word = doc
+        val audio = audioFormat.takeIf { mode == ConversionMode.AUDIO }
         val side = sizes[choice]
         control = TransferControl()
-        state.value = ConvertState("正在读取文件…", true)
+        state.value = ConvertState(tr("Reading file…","正在读取文件…","正在讀取檔案…"), true)
         thread {
             val original = File(dir, "source.bin")
-            val result = File(dir, if (word) "result.pdf" else "result.gif")
+            val result = File(dir, if (word) "result.pdf" else if(audio!=null) "result.${audio.extension}" else "result.gif")
             try {
                 check(dir.isDirectory || dir.mkdirs())
                 app.contentResolver.openInputStream(uri)?.use { src ->
@@ -79,17 +93,20 @@ internal class ConversionModel(private val app: Application) : AndroidViewModel(
                             val n = src.read(buffer)
                             if (n < 0) break
                             total += n
-                            check(!word || total <= 32L * 1024 * 1024) { "Word 文件请控制在 32 MB 以内" }
+                            check(!word || total <= 32L * 1024 * 1024) { tr("Select a Word file up to 32 MB", "Word 文件请控制在 32 MB 以内", "Word 檔案請控制在 32 MB 以內") }
                             out.write(buffer, 0, n)
                         }
                     }
-                } ?: error("无法读取文件")
+                } ?: error(tr("Cannot read file", "无法读取文件", "無法讀取檔案"))
                 if (word) {
-                    state.postValue(ConvertState("正在排版 PDF…", true))
+                    state.postValue(ConvertState(tr("Preparing PDF…", "正在排版 PDF…", "正在排版 PDF…"), true))
                     writeWordPdf(original, result, control)
+                } else if(audio!=null) {
+                    state.postValue(ConvertState(tr("Extracting audio…","正在提取音频…","正在擷取音訊…"),true))
+                    encodeMedia(app,control,result,audio.arguments(original.name,result.name))
                 } else {
-                    state.postValue(ConvertState("正在生成 GIF，较长的视频需要更多时间…", true))
-                    encodeAnimation(
+                    state.postValue(ConvertState(tr("Creating GIF. Longer clips take more time…", "正在生成 GIF，较长的视频需要更多时间…", "正在生成 GIF，較長的影片需要更多時間…"), true))
+                    encodeMedia(
                         app,
                         control,
                         result,
@@ -98,15 +115,17 @@ internal class ConversionModel(private val app: Application) : AndroidViewModel(
                 }
                 control.checkPoint()
                 val size = android.text.format.Formatter.formatFileSize(app, result.length())
-                state.postValue(ConvertState("转换完成 · $size，请选择保存位置", output = result))
+                state.postValue(ConvertState(tr("Converted · $size. Choose where to save.","转换完成 · $size，请选择保存位置","轉換完成 · $size，請選擇儲存位置"), output = result))
             } catch (e: Exception) {
                 result.delete()
-                if (!control.cancelled) ErrorLog.add(app, "文件转换", e.message.orEmpty(), e)
+                if (!control.cancelled) ErrorLog.add(app, tr("Convert files", "文件转换", "檔案轉換"), e.message.orEmpty(), e)
                 state.postValue(
                     ConvertState(
-                        if (control.cancelled) "已取消转换"
-                        else if (word) "转换失败，请检查文件格式、加密状态和大小。" + e.message.orEmpty().take(60)
-                        else "无法转换，请检查视频格式与剩余空间。"
+                        if (control.cancelled) tr("Conversion canceled","已取消转换","已取消轉換")
+                        else if(audio!=null && e.message.orEmpty().contains("matches no streams",true)) tr("No audio track found","视频中没有音轨","影片中沒有音軌")
+                        else if(audio!=null) tr("Could not extract audio. Check the video and free space.","音频提取失败，请检查视频和剩余空间。","音訊擷取失敗，請檢查影片和剩餘空間。")
+                        else if (word) tr("Conversion failed. Check the format, encryption and size.", "转换失败，请检查文件格式、加密状态和大小。", "轉換失敗，請檢查檔案格式、加密狀態和大小。") + e.message.orEmpty().take(60)
+                        else tr("Cannot convert. Check the video format and free space.", "无法转换，请检查视频格式与剩余空间。", "無法轉換，請檢查影片格式與剩餘空間。")
                     )
                 )
             } finally {
@@ -119,19 +138,19 @@ internal class ConversionModel(private val app: Application) : AndroidViewModel(
     fun save(uri: Uri) {
         val output = state.value?.output ?: return
         if (uri == input) {
-            state.value = ConvertState("请另选位置，避免覆盖源文件", output = output)
+            state.value = ConvertState(tr("Choose a different location to protect the source file", "请另选位置，避免覆盖源文件", "請另選位置，避免覆蓋原始檔"), output = output)
             return
         }
-        state.value = ConvertState("正在保存…", true)
+        state.value = ConvertState(tr("Saving…","正在保存…","正在儲存…"), true)
         thread {
             try {
                 app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     output.inputStream().use { it.copyTo(out) }
-                } ?: error("无法写入所选位置")
-                state.postValue(ConvertState("已保存，可打开查看", output = output, saved = uri))
+                } ?: error(tr("Cannot write to this location", "无法写入所选位置", "無法寫入所選位置"))
+                state.postValue(ConvertState(tr("Saved. You can now open the file.","已保存，可打开查看","已儲存，可開啟查看"), output = output, saved = uri))
             } catch (e: Exception) {
-                ErrorLog.add(app, "保存转换文件", "保存失败", e)
-                state.postValue(ConvertState("保存失败，请另选位置", output = output))
+                ErrorLog.add(app, tr("Save converted file", "保存转换文件", "儲存轉換檔案"), tr("Save failed", "保存失败", "儲存失敗"), e)
+                state.postValue(ConvertState(tr("Save failed. Choose another location.", "保存失败，请另选位置", "儲存失敗，請另選位置"), output = output))
             } finally {
                 if (closed) dir.deleteRecursively()
             }
@@ -164,6 +183,12 @@ internal class ConversionPane(private val host: AppCompatActivity) {
             it?.let(model::save)
         }
 
+    private val audioSavers = AudioFormat.entries.associateWith { format ->
+        host.registerForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) {
+            it?.let(model::save)
+        }
+    }
+
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density).toInt()
 
     private val dark =
@@ -181,6 +206,8 @@ internal class ConversionPane(private val host: AppCompatActivity) {
     private fun button(title: String, fn: () -> Unit) =
         MaterialButton(host).apply {
             text = title
+            backgroundTintList=android.content.res.ColorStateList.valueOf(Color.BLACK)
+            setTextColor(Color.WHITE)
             isAllCaps = false
             cornerRadius = dp(14)
             minimumHeight = dp(56)
@@ -193,14 +220,15 @@ internal class ConversionPane(private val host: AppCompatActivity) {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(16), dp(18), dp(28))
             }
-        body.addView(label("本机转换", 22).apply { paint.isFakeBoldText = true })
+        body.addView(label(tr("File conversion","本机转换","本機轉換"), 22).apply { paint.isFakeBoldText = true })
         val type = RadioGroup(host).apply { orientation = RadioGroup.HORIZONTAL }
-        listOf("视频转 GIF", "Word 转 PDF").forEachIndexed { index, title ->
+        host.resources.getStringArray(R.array.conversion_modes).forEachIndexed { index, title ->
             type.addView(
                 RadioButton(host).apply {
                     id = View.generateViewId()
                     text = title
-                    isChecked = model.doc == (index == 1)
+                    isChecked = model.mode.ordinal == index
+                    textSize=13f
                     minHeight = dp(50)
                 },
                 LinearLayout.LayoutParams(0, -2, 1f),
@@ -218,7 +246,7 @@ internal class ConversionPane(private val host: AppCompatActivity) {
                     }
             }
         body.addView(box)
-        val note = label("", 14)
+
         val selected =
             label("", 16).apply {
                 setTextColor(accent)
@@ -226,11 +254,11 @@ internal class ConversionPane(private val host: AppCompatActivity) {
             }
         val preview =
             previewView(host, 148).apply {
-                contentDescription = "播放所选视频"
+                contentDescription = tr("Play selected video", "播放所选视频", "播放所選影片")
                 setOnClickListener { model.input?.let { video -> playPreview(host, video) } }
             }
         val pickFile =
-            button("选择文件") {
+            button(tr("Choose file","选择文件","選擇檔案")) {
                 pick.launch(
                     if (model.doc)
                         arrayOf(
@@ -240,14 +268,14 @@ internal class ConversionPane(private val host: AppCompatActivity) {
                     else arrayOf("video/*")
                 )
             }
-        val resolution = label("GIF 分辨率 · 按比例缩小，不放大", 14)
+        val resolution = label(tr("GIF size · preserve aspect ratio", "GIF 分辨率 · 按比例缩小，不放大", "GIF 解析度 · 按比例縮小，不放大"), 14)
         val spinner =
             Spinner(host).apply {
                 adapter =
                     ArrayAdapter(
                         host,
                         android.R.layout.simple_spinner_dropdown_item,
-                        ConversionModel.sizes.map { if (it == 0) "原始分辨率" else "最长边 $it px" },
+                        ConversionModel.sizes.map { if (it == 0) tr("Original size", "原始分辨率", "原始解析度") else tr("Long edge $it px", "最长边 $it px", "最長邊 $it px") },
                     )
                 minimumHeight = dp(50)
                 setSelection(model.choice)
@@ -269,74 +297,91 @@ internal class ConversionPane(private val host: AppCompatActivity) {
                         }
                     }
             }
+        val audioLabel=label(host.getString(R.string.audio_format),14)
+        val formatPicker=Spinner(host).apply{
+            adapter=ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,AudioFormat.entries.map{it.name})
+            minimumHeight=dp(50)
+            contentDescription=audioLabel.text
+            setSelection(model.audioFormat.ordinal)
+            onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+                override fun onNothingSelected(parent:AdapterView<*>){}
+                override fun onItemSelected(parent:AdapterView<*>,view:View?,position:Int,id:Long){
+                    model.changeAudioFormat(AudioFormat.entries[position])
+                }
+            }
+        }
         val message = label("", 14)
         val progress =
             ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal).apply {
                 isIndeterminate = true
             }
         val run =
-            button("开始转换") {
+            button(tr("Convert","开始转换","開始轉換")) {
                 val current = model.state.value!!
                 when {
                     current.busy -> model.cancel()
                     current.output != null -> {
-                        val base = model.name.substringBeforeLast('.').take(96)
-                        if (model.doc) pdf.launch("$base.pdf") else gif.launch("$base.gif")
+                        val base = model.name.substringBeforeLast('.').take(96).ifBlank{"tualo"}
+                        when(model.mode){
+                            ConversionMode.PDF->pdf.launch("$base.pdf")
+                            ConversionMode.GIF->gif.launch("$base.gif")
+                            ConversionMode.AUDIO->audioSavers.getValue(model.audioFormat).launch("$base.${model.audioFormat.extension}")
+                        }
                     }
                     else -> model.convert()
                 }
             }
         val open =
-            button("打开文件") {
+            button(tr("Open file","打开文件","開啟檔案")) {
                 runCatching {
                         host.startActivity(
                             Intent(Intent.ACTION_VIEW)
                                 .setDataAndType(
                                     model.state.value?.saved,
-                                    if (model.doc) "application/pdf" else "image/gif",
+                                    model.mime,
                                 )
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         )
                     }
-                    .onFailure { Toast.makeText(host, "没有可打开此文件的应用", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(host, tr("No app can open this file", "没有可打开此文件的应用", "沒有可開啟此檔案的應用"), Toast.LENGTH_SHORT).show() }
             }
-        listOf(note, preview, selected, pickFile, resolution, spinner, progress, message, run, open)
+        listOf(preview, selected, pickFile, resolution, spinner, audioLabel,formatPicker, progress, message, run, open)
             .forEach { box.addView(it) }
         type.setOnCheckedChangeListener { _, id ->
-            model.doc = id == type.getChildAt(1).id
+            model.mode=ConversionMode.entries[type.indexOfChild(type.findViewById<View>(id))]
             model.reset()
             box.alpha = 0.4f
             box.animate().alpha(1f).setDuration(200).start()
         }
         model.state.observe(host) { s ->
-            for (i in 0..1) type.getChildAt(i).isEnabled = !s.busy
-            note.text =
-                if (model.doc) "支持 DOCX 正文、标题、常见插图及简表，旧版 DOC 提取正文。复杂排版可能变化。限 32 MB。"
-                else "支持 MP4、MOV、WebM、MKV 等视频。GIF 不含声音，建议使用短片。"
+            for (i in 0 until type.childCount) type.getChildAt(i).isEnabled = !s.busy
             selected.text = model.name
             selected.isVisible = model.input != null
             preview.isVisible = !model.doc && model.input != null
             if (preview.isVisible && preview.tag != model.input.toString())
                 displayPreview(preview, model.input.toString())
-            pickFile.text = if (model.input == null) "选择文件" else "更换文件"
+            pickFile.text = if (model.input == null) tr("Choose file","选择文件","選擇檔案") else tr("Change file","更换文件","更換檔案")
             pickFile.isEnabled = !s.busy
-            resolution.isVisible = !model.doc
-            spinner.isVisible = !model.doc
+            resolution.isVisible = model.mode==ConversionMode.GIF
+            spinner.isVisible = resolution.isVisible
+            audioLabel.isVisible = model.mode==ConversionMode.AUDIO
+            formatPicker.isVisible = audioLabel.isVisible
+            formatPicker.isEnabled = !s.busy
             spinner.isEnabled = !s.busy
             message.text = s.message
             message.isVisible = s.message.isNotBlank()
             progress.isVisible = s.busy
             run.isVisible = model.input != null
-            run.isEnabled = s.message != "正在保存…"
+            run.isEnabled = s.message != tr("Saving…","正在保存…","正在儲存…")
             run.text =
                 when {
-                    s.busy -> if (run.isEnabled) "取消转换" else "正在保存"
-                    s.output != null -> "另存为 " + if (model.doc) "PDF" else "GIF"
-                    else -> "开始转换"
+                    s.busy -> if (run.isEnabled) tr("Cancel conversion","取消转换","取消轉換") else tr("Saving","正在保存","正在儲存")
+                    s.output != null -> tr("Save as ","另存为 ","另存為 ") + s.output.extension.uppercase(java.util.Locale.ROOT)
+                    else -> tr("Convert","开始转换","開始轉換")
                 }
             open.isVisible = s.saved != null
         }
-        body.addView(label("处理过程在本机完成，源文件保留。", 13))
+
         return ScrollView(host).apply { addView(body) }
     }
 }

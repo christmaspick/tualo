@@ -11,7 +11,6 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -21,7 +20,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
-import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.tabs.TabLayout
 import com.yausername.youtubedl_android.YoutubeDL
@@ -40,13 +38,13 @@ open class MainActivity : AppCompatActivity() {
                 Configuration.UI_MODE_NIGHT_YES
 
     private val ink
-        get() = if (dark) Color.WHITE else Color.rgb(21, 40, 66)
+        get() = if (dark) Color.WHITE else Color.rgb(29, 29, 33)
 
     private val muted
-        get() = if (dark) Color.LTGRAY else Color.rgb(74, 95, 120)
+        get() = if (dark) Color.LTGRAY else Color.rgb(85, 86, 96)
 
     private val panel
-        get() = if (dark) Color.rgb(34, 43, 57) else Color.WHITE
+        get() = if (dark) Color.rgb(36, 36, 40) else Color.WHITE
 
     private lateinit var tabs: TabLayout
     private val activePreview by lazy { previewView(this, 180).apply { visibility = View.GONE } }
@@ -72,12 +70,12 @@ open class MainActivity : AppCompatActivity() {
                 mediaPanel.addView(image)
                 displayPreview(image, address)
             }
-            val title = label("第 ${item.index} 项 · ${item.kind}")
+            val title = label(when (language) { Language.EN -> "Item ${item.index} · ${item.displayKind}"; Language.HANT -> "第 ${item.index} 項 · ${item.displayKind}"; else -> "第 ${item.index} 项 · ${item.displayKind}" })
             if (item.sources.any { it.extension == "mp4" }) {
                 mediaPanel.addView(
                     row(
                         title,
-                        button("▶ 预览") {
+                        button(tr("▶ Preview", "▶ 预览", "▶ 預覽")) {
                             val selected =
                                 menu.keys.elementAt(spinner.selectedItemPosition.coerceAtLeast(0))
                             val source =
@@ -96,27 +94,26 @@ open class MainActivity : AppCompatActivity() {
             mediaPanel.addView(spinner)
             mediaChoices[item.index] = spinner to menu.keys.toList()
         }
-        if (post.items.any { it.animated && it.sources.none { s -> s.extension == "gif" } })
-            mediaPanel.addView(label("X 仅提供视频源，将按所选分辨率转换为 GIF。", 13, muted))
+
     }
 
     private fun showAlbum(album: Album) {
-        mediaPanel.addView(label("按发布顺序保存平台提供的高清图片，不二次压缩。", 13, muted))
+
         mediaPanel.addView(
-            button("一键下载全部原图（${album.photos.size} 张）", primary = true) {
+            button(when (language) { Language.EN -> "Download all originals (${album.photos.size})"; Language.HANT -> "一鍵下載全部原圖（${album.photos.size} 張）"; else -> "一键下载全部原图（${album.photos.size} 张）" }, primary = true) {
                 if (start.isEnabled) submit("album:${album.id}:all")
             }
         )
         album.photos.forEachIndexed { i, photo ->
             val address = photo.sources.firstOrNull()
-            if (address == null) mediaPanel.addView(label("第 ${i+1} 张 · 暂不可用"))
+            if (address == null) mediaPanel.addView(label(when (language) { Language.EN -> "Image ${i+1} unavailable"; Language.HANT -> "第 ${i+1} 張 · 暫不可用"; else -> "第 ${i+1} 张 · 暂不可用" }))
             else {
                 val view = previewView(this, 176)
-                view.contentDescription = "图集第 ${i+1} 张"
+                view.contentDescription = when (language) { Language.EN -> "Album image ${i+1}"; Language.HANT -> "圖集第 ${i+1} 張"; else -> "图集第 ${i+1} 张" }
                 mediaPanel.addView(view)
                 displayPreview(view, address)
                 mediaPanel.addView(
-                    button("下载第 ${i+1} 张  ${photo.size}") {
+                    button(when (language) { Language.EN -> "Download image ${i+1}  ${photo.size}"; Language.HANT -> "下載第 ${i+1} 張  ${photo.size}"; else -> "下载第 ${i+1} 张  ${photo.size}" }) {
                         if (start.isEnabled) submit("album:${album.id}:$i")
                     }
                 )
@@ -140,24 +137,63 @@ open class MainActivity : AppCompatActivity() {
     private val animation by lazy { Spinner(this) }
     private val status by lazy { label("", 14) }
     private val bar by lazy { ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal) }
-    private val start by lazy { button("粘贴并下载", primary = true) { pasteAndDownload() } }
-    private val current by lazy { button("下载输入栏中的链接") { if (start.isEnabled) submit() } }
-    private val parse by lazy { button("解析作品") { inspect() } }
+    private val quickDiameter get() = dp(80)
+    private fun icon(drawable:Int, name:String, primary:Boolean=false, click:()->Unit)=
+        androidx.appcompat.widget.AppCompatImageButton(this).apply{
+          setImageResource(drawable)
+          contentDescription=name
+          androidx.appcompat.widget.TooltipCompat.setTooltipText(this,name)
+          minimumWidth=dp(48)
+          minimumHeight=dp(if(primary)60 else 52)
+          setPadding(dp(11),dp(11),dp(11),dp(11))
+          imageTintList=android.content.res.ColorStateList.valueOf(if(primary) Color.WHITE else ink)
+          fun surface(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+              if (primary) shape = android.graphics.drawable.GradientDrawable.OVAL
+              else cornerRadius = dp(18).toFloat()
+              setColor(color)
+          }
+          val face = surface(if (primary) Color.BLACK else Color.TRANSPARENT)
+          if (primary && dark) face.setStroke(dp(1), Color.DKGRAY)
+          background = android.graphics.drawable.RippleDrawable(
+              android.content.res.ColorStateList.valueOf(if (primary || dark) 0x40ffffff else 0x20000000),
+              face, surface(Color.WHITE)
+          )
+          if (primary) {
+              val pad = (quickDiameter - dp(32)) / 2
+              setPadding(pad, pad, pad, pad)
+              scaleType = ImageView.ScaleType.FIT_CENTER
+              elevation = dp(3).toFloat()
+              stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(
+                  context, R.animator.quick_press
+              )
+          }
+          setOnClickListener {
+             if (!primary) {
+                 animate().cancel()
+                 scaleX=.91f;scaleY=.91f
+                 animate().scaleX(1f).scaleY(1f).setDuration(155).start()
+             }
+             click()
+          }
+        }
+    private val start by lazy { icon(R.drawable.ic_quick,tr("Paste and download", "粘贴并下载", "貼上並下載"), primary = true) { pasteAndDownload() } }
+    private val current by lazy { icon(R.drawable.ic_download,tr("Download entered links", "下载输入栏中的链接", "下載輸入欄中的連結")) { if (start.isEnabled) submit() } }
+    private val parse by lazy { icon(R.drawable.ic_parse,tr("Analyze link", "解析作品", "解析作品")) { inspect() } }
     private val pause by lazy {
-        button("暂停") {
+        icon(R.drawable.ic_pause,tr("Pause", "暂停", "暫停")) {
             DownloadService.control.toggle()
             refreshButtons()
         }
     }
     private val cancel by lazy {
-        button("取消下载") {
+        icon(R.drawable.ic_stop,tr("Cancel download", "取消下载", "取消下載")) {
             DownloadService.control.cancel()
             refreshButtons()
         }
     }
     private val controls by lazy { row(pause, cancel) }
     private val restore by lazy {
-        button("恢复中断任务") {
+        icon(R.drawable.ic_history,tr("Resume interrupted task", "恢复中断任务", "恢復中斷任務")) {
             val raw =
                 listOf("active_failures", "pending").joinToString("\n") {
                     prefs.getString(it, "").orEmpty()
@@ -179,7 +215,7 @@ open class MainActivity : AppCompatActivity() {
     private var advancedPanel: View? = null
     private var inspecting = false
     private var pending: Intent? = null
-    private val defaults = listOf(BEST_QUALITY, "1080P", "720P", "480P", "360P")
+    private val defaults get() = listOf(tr("Best quality", BEST_QUALITY, "最高畫質"), "1080P", "720P", "480P", "360P")
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -194,6 +230,8 @@ open class MainActivity : AppCompatActivity() {
     private fun button(value: String, primary: Boolean = false, action: () -> Unit) =
         MaterialButton(this).apply {
             text = value
+            isAllCaps=false
+            if(primary){backgroundTintList=android.content.res.ColorStateList.valueOf(Color.BLACK);setTextColor(Color.WHITE)}
             if (!primary) {
                 backgroundTintList = android.content.res.ColorStateList.valueOf(panel)
                 setTextColor(
@@ -238,18 +276,20 @@ open class MainActivity : AppCompatActivity() {
     override fun onCreate(saved: Bundle?) {
         applyTheme()
         super.onCreate(saved)
+        updateLanguage(resources.configuration)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightStatusBars = !dark
-        // The three tools share one activity so switching tabs preserves their state.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
         val scroll =
             ScrollView(this).apply {
-                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
+                isFillViewport = true
+                setBackgroundColor(if (dark) Color.rgb(19,19,22) else Color.rgb(250,248,251))
             }
         val shell =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
+                setBackgroundColor(if (dark) Color.rgb(19,19,22) else Color.rgb(250,248,251))
             }
         ViewCompat.setOnApplyWindowInsetsListener(shell) { view, windows ->
             val insets =
@@ -264,83 +304,15 @@ open class MainActivity : AppCompatActivity() {
         val body =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(18), dp(12), dp(18), dp(24))
+                setPadding(dp(12), dp(12), dp(12), dp(24))
             }
         scroll.addView(body)
-        val drawer = DrawerLayout(this)
-        drawer.addView(shell, DrawerLayout.LayoutParams(-1, -1))
-        val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val side =
-            ScrollView(this).apply {
-                setBackgroundColor(panel)
-                addView(menu)
-            }
-        ViewCompat.setOnApplyWindowInsetsListener(side) { v, w ->
-            val pad =
-                w.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-            v.setPadding(
-                dp(16) + pad.left,
-                dp(20) + pad.top,
-                dp(16) + pad.right,
-                dp(16) + pad.bottom,
-            )
-            w
+        val top=LinearLayout(this).apply{
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(8),dp(4),dp(8),dp(4))
         }
-        drawer.addView(side, DrawerLayout.LayoutParams(dp(284), -1, Gravity.START))
-        fun item(name: String, action: () -> Unit) {
-            menu.addView(
-                button(name) {
-                        drawer.closeDrawer(side)
-                        action()
-                    }
-                    .apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-            )
-        }
-        item("日志") { ErrorLog.show(this) }
-        item("下载历史") { showHistory() }
-        item("设置") { settings() }
-        item("软件更新") { showAbout() }
-        val back =
-            object : OnBackPressedCallback(false) {
-                override fun handleOnBackPressed() {
-                    drawer.closeDrawer(side)
-                }
-            }
-        onBackPressedDispatcher.addCallback(this, back)
-        drawer.addDrawerListener(
-            object : DrawerLayout.SimpleDrawerListener() {
-                override fun onDrawerOpened(drawerView: View) {
-                    back.isEnabled = true
-                }
-
-                override fun onDrawerClosed(drawerView: View) {
-                    back.isEnabled = false
-                }
-            }
-        )
-        val top =
-            LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(panel)
-                elevation = dp(2).toFloat()
-            }
-        top.addView(
-            button("☰") {
-                    androidx.core.view.WindowCompat.getInsetsController(window, scroll)
-                        .hide(WindowInsetsCompat.Type.ime())
-                    drawer.openDrawer(side)
-                }
-                .apply {
-                    setPadding(0, 0, 0, 0)
-                    contentDescription = "打开侧边栏"
-                    textSize = 23f
-                },
-            LinearLayout.LayoutParams(dp(52), dp(56)),
-        )
-        val pages = listOf<View>(scroll, SearchPane(this).create(), ConversionPane(this).create())
+        top.addView(icon(R.drawable.ic_settings,tr("Settings", "设置", "設定")){settings()})
+        val pages = listOf<View>(scroll, ConversionPane(this).create())
         val frame = FrameLayout(this)
         pages.forEachIndexed { i, v ->
             v.isVisible = i == 0
@@ -349,11 +321,12 @@ open class MainActivity : AppCompatActivity() {
         tabs =
             TabLayout(this).apply {
                 tabMode = TabLayout.MODE_FIXED
-                setBackgroundColor(panel)
-                val accent = if (dark) Color.rgb(130, 191, 255) else Color.rgb(31, 103, 215)
-                setSelectedTabIndicatorColor(accent)
-                setTabTextColors(muted, accent)
-                listOf("下载", "搜图", "文件转换").forEach { addTab(newTab().setText(it)) }
+                setBackgroundColor(Color.TRANSPARENT)
+                setSelectedTabIndicatorColor(ink)
+                setSelectedTabIndicatorHeight(dp(2))
+                tabIconTint=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected),intArrayOf()),intArrayOf(ink,muted))
+                addTab(newTab().setIcon(R.drawable.ic_download).setContentDescription(tr("Download", "下载", "下載")))
+                addTab(newTab().setIcon(R.drawable.ic_convert).setContentDescription(tr("Convert files", "文件转换", "檔案轉換")))
                 addOnTabSelectedListener(
                     object : TabLayout.OnTabSelectedListener {
                         override fun onTabSelected(tab: TabLayout.Tab) {
@@ -388,10 +361,11 @@ open class MainActivity : AppCompatActivity() {
                 getTabAt(saved?.getInt("tab") ?: 0)?.select()
             }
         top.addView(tabs, LinearLayout.LayoutParams(0, dp(56), 1f))
+        top.addView(icon(R.drawable.ic_logs,tr("Logs", "日志", "日誌")){ErrorLog.show(this)})
+        top.addView(icon(R.drawable.ic_history,tr("History", "下载历史", "下載歷史")){showHistory()})
         shell.addView(top)
         shell.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(drawer)
-        body.addView(activePreview)
+        setContentView(shell)
         DownloadService.preview.observe(this) { source ->
             activePreview.isVisible = source != null
             activePreview.setOnClickListener(null)
@@ -403,18 +377,23 @@ open class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        body.addView(status.apply { gravity = Gravity.START })
-        body.addView(bar)
-        body.addView(controls)
-        body.addView(restore)
-
-        val supported = label("支持 $PLATFORMS", 13, muted)
+        val cat = ImageView(this).apply {
+            setImageResource(R.drawable.mascot_cat)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            translationZ = dp(1).toFloat()
+        }
+        val catParams = LinearLayout.LayoutParams(0, 0).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        body.addView(cat, catParams)
         body.addView(
             input.apply {
-                hint = "粘贴作品链接或分享文本，可批量下载"
-                minLines = 3
+                contentDescription=tr("Link or shared text", "作品链接或分享文本", "作品連結或分享文字")
+setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_link,0,0,0)
+compoundDrawablesRelative[0]?.setTint(muted)
+compoundDrawablePadding=dp(12)
+                minLines = 1
+                minimumHeight = dp(84)
                 maxLines = 6
-                gravity = Gravity.TOP
+                gravity = Gravity.CENTER_VERTICAL
                 inputType =
                     InputType.TYPE_CLASS_TEXT or
                         InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -426,17 +405,11 @@ open class MainActivity : AppCompatActivity() {
                         cornerRadius = dp(16).toFloat()
                         setStroke(
                             dp(1),
-                            if (dark) Color.rgb(56, 73, 92) else Color.rgb(212, 225, 242),
+                            if (dark) Color.rgb(56, 73, 92) else Color.rgb(147,145,151),
                         )
                     }
                 doAfterTextChanged { text ->
                     current.isVisible = !text.isNullOrBlank()
-                    val first = sharedUrls(text ?: "").firstOrNull()
-                    val platform = first?.let(::detectPlatform)
-                    supported.text =
-                        if (platform != null && platform != Platform.INVALID)
-                            "已识别首条链接 · ${platform.label}"
-                        else "支持 $PLATFORMS"
                     activePreview.isVisible = false
                     showItems(null)
                     options(quality, defaults)
@@ -445,45 +418,69 @@ open class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        body.addView(
-            row(
-                button("粘贴") {
+        val actionRow=row(
+                icon(R.drawable.ic_paste,tr("Paste", "粘贴", "貼上")) {
                     val value = clipboardText()
                     if (value.isNotBlank()) input.setText(value)
-                    else render(State("剪贴板为空，请先复制作品链接"))
+                    else render(State(tr("Clipboard empty. Copy a link first.", "剪贴板为空，请先复制作品链接", "剪貼簿為空，請先複製作品連結")))
+                },
+                icon(R.drawable.ic_clear,tr("Clear", "清空", "清空")) { input.text.clear()
+                    if (DownloadService.state.value?.busy!=true) render(State(""))
                 },
                 parse,
-                button("清空") { input.text.clear() },
             )
-        )
-        body.addView(start, LinearLayout.LayoutParams(-1, dp(60)))
-        body.addView(supported)
-        body.addView(mediaPanel)
+        val rowParams = LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(dp(6), dp(12), dp(6), dp(12))
+        }
+        body.addView(actionRow, rowParams)
+        // Reserve room for the field, toolbar, round action and bottom padding.
+        val fixedHeight = dp(84 + 48 + 20 + 24) + quickDiameter
+        shell.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val available = frame.height
+            val origin = shell.paddingTop + top.height
+            val fieldTop = (shell.height * 0.36f).toInt() - origin - dp(42)
+            val inset = fieldTop.coerceIn(dp(12), maxOf(dp(12), available - fixedHeight - dp(12)))
+            val keysTop = (shell.height * 0.40f).toInt() - origin + dp(42)
+            val gap = (keysTop - inset - dp(84)).coerceIn(dp(12), maxOf(dp(12), available - inset - fixedHeight))
+            // Keep the paws on the field border without moving the controls.
+            val catHeight = minOf(dp(114), inset * 10 / 9).takeIf { it >= dp(44) } ?: 0
+            if (catParams.height != catHeight) {
+                catParams.height = catHeight
+                catParams.width = catHeight * 4 / 3
+                catParams.bottomMargin = -(catHeight / 10)
+                cat.layoutParams = catParams
+            }
+            val padding = inset - catHeight - catParams.bottomMargin
+            if (body.paddingTop != padding) body.setPadding(dp(12), padding, dp(12), dp(24))
+            if (rowParams.topMargin != gap) {
+                rowParams.topMargin = gap
+                actionRow.layoutParams = rowParams
+            }
+        }
         val advanced =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 visibility = View.GONE
             }
-        lateinit var expand: MaterialButton
-        expand =
-            button("下载选项  ＋") {
-                android.transition.TransitionManager.beginDelayedTransition(
-                    body,
-                    android.transition.AutoTransition().setDuration(165),
-                )
-                advanced.isVisible = !advanced.isVisible
-                expand.text = if (advanced.isVisible) "下载选项  －" else "下载选项  ＋"
-            }
-        body.addView(expand)
+        val expand=icon(R.drawable.ic_tune,tr("Download options", "下载选项", "下載選項")){
+            android.transition.TransitionManager.beginDelayedTransition(body,android.transition.AutoTransition().setDuration(160))
+            advanced.isVisible=!advanced.isVisible
+        }
+        actionRow.addView(expand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        body.addView(start, LinearLayout.LayoutParams(quickDiameter, quickDiameter).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(8)
+        })
+        body.addView(current,LinearLayout.LayoutParams(-1,dp(52)))
         body.addView(advanced)
         advancedPanel = advanced
-        advanced.addView(row(label("视频画质上限"), label("Pixiv 动图格式")))
+        advanced.addView(row(label(tr("Max video quality", "视频画质上限", "影片畫質上限")), label(tr("Pixiv animation format", "Pixiv 动图格式", "Pixiv 動圖格式"))))
         options(quality, defaults)
         options(animation, listOf("MP4", "GIF"))
         advanced.addView(row(quality, animation))
         advanced.addView(
             row(
-                label("批量间隔（秒）"),
+                label(tr("Batch delay (seconds)", "批量间隔（秒）", "批次間隔（秒）")),
                 interval.apply {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     hint = "0–3600"
@@ -491,11 +488,15 @@ open class MainActivity : AppCompatActivity() {
                 },
             )
         )
-        body.addView(current)
-        body.addView(label("视频保存至 Movies/tualo，图片及 GIF 保存至 Pictures/tualo。", 13, muted))
+        body.addView(activePreview)
+        body.addView(status.apply { gravity = Gravity.START })
+        body.addView(bar.apply{progressTintList=android.content.res.ColorStateList.valueOf(ink);indeterminateTintList=progressTintList})
+        body.addView(controls)
+        body.addView(restore)
+        body.addView(mediaPanel)
         input.setText(saved?.getString("input") ?: shared(intent))
         restoredChoices = saved?.getString("media").orEmpty()
-        if (restoredChoices.isNotBlank()) mediaPanel.addView(label("已保留媒体选择，重新解析可修改。"))
+        if (restoredChoices.isNotBlank()) mediaPanel.addView(label(tr("Selection saved. Analyze again to change it.", "已保留媒体选择，重新解析可修改。", "已保留媒體選擇，重新解析可修改。")))
         animation.setSelection(saved?.getInt("anim") ?: prefs.getInt("anim135", 1))
         quality.setSelection(defaults.indexOf(saved?.getString("quality")).coerceAtLeast(0))
         pending =
@@ -506,13 +507,13 @@ open class MainActivity : AppCompatActivity() {
         if (saved?.getBoolean("settings_open") == true) settings()
         AppUpdates.status.observe(this) { update ->
             if (
-                update.ready != null &&
+                (update.ready != null || update.offer!=null) &&
                     update != lastPrompt &&
                     aboutDialog?.isShowing != true &&
                     !isFinishing
             ) {
                 lastPrompt = update
-                showAbout()
+                showUpdate(false)
             }
         }
         if (
@@ -555,8 +556,11 @@ open class MainActivity : AppCompatActivity() {
         start.isEnabled = !state.busy && !inspecting && pending == null
         current.isEnabled = start.isEnabled
         parse.isEnabled = start.isEnabled
-        start.text = if (state.busy) "正在下载…" else "粘贴并下载"
-        pause.text = if (DownloadService.control.paused) "继续" else "暂停"
+        listOf(start,current,parse).forEach{it.alpha=if(it.isEnabled)1f else .42f}
+        val paused=DownloadService.control.paused
+        pause.setImageResource(if(paused)R.drawable.ic_resume else R.drawable.ic_pause)
+        pause.contentDescription=if(paused)tr("Resume", "继续", "繼續") else tr("Pause", "暂停", "暫停")
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(pause,pause.contentDescription)
         pause.isEnabled = !DownloadService.control.cancelled
         cancel.isEnabled = !DownloadService.control.cancelled
         controls.visibility = if (state.busy) View.VISIBLE else View.GONE
@@ -572,10 +576,11 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun render(s: State) {
+        status.isVisible=s.message.isNotBlank()
         status.text = s.message
         bar.isVisible = s.busy && !DownloadService.control.paused
         bar.isIndeterminate = s.progress < 0
-        if (s.progress >= 0) bar.progress = s.progress
+        if (s.progress >= 0) bar.setProgress(s.progress,true)
         refreshButtons()
     }
 
@@ -591,14 +596,14 @@ open class MainActivity : AppCompatActivity() {
     protected fun pasteAndDownload() {
         tabs.getTabAt(0)?.select()
         if (!start.isEnabled || DownloadService.state.value?.busy == true) {
-            Toast.makeText(this, "当前任务进行中，请稍后再试", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("A task is running. Please wait.", "当前任务进行中，请稍后再试", "當前任務進行中，請稍後再試"), Toast.LENGTH_SHORT).show()
             return
         }
         val raw = clipboardText()
         val urls =
             runCatching { clipboardLinks(raw) }
                 .getOrElse {
-                    render(State(it.message ?: "请先复制作品链接"))
+                    render(State(it.message ?: tr("Copy a post link first", "请先复制作品链接", "請先複製作品連結")))
                     return
                 }
         input.setText(urls.joinToString("\n"))
@@ -608,7 +613,7 @@ open class MainActivity : AppCompatActivity() {
     private fun valid(): List<String>? =
         runCatching { links(input.text.toString()) }
             .getOrElse {
-                ErrorLog.add(this, "链接检查", it.message.orEmpty())
+                ErrorLog.add(this, tr("Check link", "链接检查", "連結檢查"), it.message.orEmpty())
                 render(State(it.message.orEmpty()))
                 null
             }
@@ -616,12 +621,12 @@ open class MainActivity : AppCompatActivity() {
     private fun inspect() {
         val urls = valid() ?: return
         if (urls.size > 1) {
-            status.text = getString(R.string.batch_count, urls.size)
+            render(State(getString(R.string.batch_count, urls.size)))
             return
         }
         val url = urls.first()
         inspecting = true
-        render(State("正在读取作品…", true))
+        render(State(tr("Loading post…", "正在读取作品…", "正在讀取作品…"), true))
         thread {
             var heights = listOf<Int>()
             var album: Album? = null
@@ -637,7 +642,7 @@ open class MainActivity : AppCompatActivity() {
                     } else if (detectPlatform(url) == Platform.PIXIV) {
                         val work = PixivDownloader(application).inspect(url)
                         cover = work.preview
-                        val type = if (work.animated) "动图" else "插画 · 共 ${work.count} 页"
+                        val type = if (work.animated) tr("Animation", "动图", "動圖") else when (language) { Language.EN -> "Illustration · ${work.count} pages"; Language.HANT -> "插畫 · 共 ${work.count} 頁"; else -> "插画 · 共 ${work.count} 页" }
                         State("${work.title} · $type")
                     } else {
                         val target = resolveTarget(url)
@@ -646,7 +651,7 @@ open class MainActivity : AppCompatActivity() {
                             TransferControl(),
                             { a ->
                                 album = a
-                                State("${a.title} · 图集 · 共 ${a.photos.size} 张")
+                                State(when (language) { Language.EN -> "${a.title} · Album · ${a.photos.size} images"; Language.HANT -> "${a.title} · 圖集 · 共 ${a.photos.size} 張"; else -> "${a.title} · 图集 · 共 ${a.photos.size} 张" })
                             },
                         ) {
                             val engine = YoutubeDL.getInstance()
@@ -680,24 +685,24 @@ open class MainActivity : AppCompatActivity() {
                                     .distinct()
                                     .sortedDescending()
                             State(
-                                "${detectPlatform(url).label} · ${data.optString("title", "解析成功")}"
+                                "${detectPlatform(url).label} · ${data.optString("title", tr("Ready", "解析成功", "解析成功"))}"
                             )
                         }
                     }
                 } catch (e: Exception) {
                     ErrorLog.add(
                         application,
-                        "解析 · ${detectPlatform(url).label}",
+                        when (language) { Language.EN -> "Analyze · ${detectPlatform(url).label}"; Language.HANT -> "解析 · ${detectPlatform(url).label}"; else -> "解析 · ${detectPlatform(url).label}" },
                         downloadError(e.message),
                         e,
                     )
-                    State("解析失败：${downloadError(e.message)}")
+                    State(when (language) { Language.EN -> "Analysis failed · ${downloadError(e.message)}"; Language.HANT -> "解析失敗：${downloadError(e.message)}"; else -> "解析失败：${downloadError(e.message)}" })
                 }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 inspecting = false
                 if (runCatching { links(input.text.toString()) }.getOrNull() != urls)
-                    render(State("链接已改变，请重新解析"))
+                    render(State(tr("Link changed. Analyze again.", "链接已改变，请重新解析", "連結已改變，請重新解析")))
                 else {
                     showItems(xPost)
                     album?.let(::showAlbum)
@@ -710,8 +715,10 @@ open class MainActivity : AppCompatActivity() {
                         }
                     mediaPanel.alpha = 0f
                     mediaPanel.animate().alpha(1f).setDuration(220).start()
-                    if (heights.isNotEmpty())
-                        options(quality, listOf(BEST_QUALITY) + heights.map { "${it}P" })
+                    if (heights.isNotEmpty()){
+                        options(quality, listOf(defaults.first()) + heights.map { "${it}P" })
+                        advancedPanel?.isVisible=true
+                    }
                     render(result)
                 }
             }
@@ -726,14 +733,14 @@ open class MainActivity : AppCompatActivity() {
                     keys.getOrNull(spinner.selectedItemPosition) == "skip"
                 }
         ) {
-            render(State("请至少选择一项媒体"))
+            render(State(tr("Select at least one item", "请至少选择一项媒体", "請至少選擇一項媒體")))
             return
         }
         val seconds = interval.text.toString().toIntOrNull()
         if (seconds == null || seconds !in 0..3600) {
             if (advancedPanel?.isVisible == false) advancedPanel?.isVisible = true
-            ErrorLog.add(this, "批量设置", "下载间隔应在 0 到 3600 秒之间")
-            interval.error = "请输入 0 到 3600"
+            ErrorLog.add(this, tr("Batch settings", "批量设置", "批次設定"), tr("Delay must be between 0 and 3600 seconds", "下载间隔应在 0 到 3600 秒之间", "下載間隔應在 0 到 3600 秒之間"))
+            interval.error = tr("Enter 0 to 3600", "请输入 0 到 3600", "請輸入 0 到 3600")
             return
         }
         prefs
@@ -778,8 +785,8 @@ open class MainActivity : AppCompatActivity() {
                 results.firstOrNull() != PackageManager.PERMISSION_GRANTED
         ) {
             pending = null
-            ErrorLog.add(this, "相册权限", "系统未授予存储权限，无法保存文件")
-            render(State("此系统需要存储权限才能保存到相册"))
+            ErrorLog.add(this, tr("Storage permission", "相册权限", "相簿許可權"), tr("Storage permission denied", "系统未授予存储权限，无法保存文件", "系統未授予儲存許可權，無法儲存檔案"))
+            render(State(tr("Storage permission required to save to gallery", "此系统需要存储权限才能保存到相册", "此係統需要儲存許可權才能儲存到相簿")))
         } else launch()
     }
 
@@ -792,8 +799,8 @@ open class MainActivity : AppCompatActivity() {
             parse.isEnabled = false
             ContextCompat.startForegroundService(this, task)
         } catch (e: Exception) {
-            ErrorLog.add(this, "启动下载", e.message.orEmpty(), e)
-            render(State("无法启动下载：${e.message}"))
+            ErrorLog.add(this, tr("Start download", "启动下载", "啟動下載"), e.message.orEmpty(), e)
+            render(State(when (language) { Language.EN -> "Cannot start download · ${e.message}"; Language.HANT -> "無法啟動下載：${e.message}"; else -> "无法启动下载：${e.message}" }))
         }
     }
 
@@ -803,7 +810,7 @@ open class MainActivity : AppCompatActivity() {
     private fun installUpdate(file: java.io.File) {
         try {
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-                Toast.makeText(this, "请允许来自此应用的安装，然后返回点「安装新版」。", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr("Allow installs from this app, then return and tap Install update.", "请允许来自此应用的安装，然后返回点「安装新版」。", "請允許來自此應用的安裝，然後返回點「安裝新版」。"), Toast.LENGTH_LONG).show()
                 startActivity(
                     Intent(
                         android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -820,14 +827,14 @@ open class MainActivity : AppCompatActivity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
         } catch (e: Exception) {
-            ErrorLog.add(this, "版本更新", "无法打开系统安装程序", e)
-            Toast.makeText(this, "无法打开系统安装程序", Toast.LENGTH_LONG).show()
+            ErrorLog.add(this, tr("Update", "版本更新", "版本更新"), tr("Cannot open system installer", "无法打开系统安装程序", "無法開啟系統安裝程式"), e)
+            Toast.makeText(this, tr("Cannot open system installer", "无法打开系统安装程序", "無法開啟系統安裝程式"), Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun showAbout() {
+    private fun showUpdate(check:Boolean) {
         if (aboutDialog?.isShowing == true) return
-        val edition = if (BuildConfig.DEBUG) "调试版" else "发布版"
+        val edition = if (BuildConfig.DEBUG) tr("Debug", "调试版", "除錯版") else tr("Release", "发布版", "釋出版")
         val box =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -845,7 +852,7 @@ open class MainActivity : AppCompatActivity() {
         )
         box.addView(
             androidx.appcompat.widget.SwitchCompat(this).apply {
-                text = "每次启动时检查更新"
+                text = tr("Check on startup", "每次启动时检查更新", "每次啟動時檢查更新")
                 setTextColor(ink)
                 isChecked = prefs.getBoolean("check_on_start", false)
                 setOnCheckedChangeListener { _, value ->
@@ -853,153 +860,165 @@ open class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        box.addView(label("默认手动检查。发现新版会自动下载安装包，可能使用移动数据。", 13, muted))
+        box.addView(label(tr("Checking only retrieves version details. The package downloads when you tap Download update.", "检查仅获取版本和更新说明。点击下载后才会获取安装包。", "檢查僅獲取版本和更新說明。點選下載後才會獲取安裝包。"), 13, muted))
         val message = label("")
-        val checkButton = button("检查更新", primary = true) { AppUpdates.checkNow(this) }
-        val install = button("安装新版") { AppUpdates.status.value?.ready?.let(::installUpdate) }
+        val checkButton = button(tr("Check again", "检查更新", "檢查更新"), primary = true) { AppUpdates.checkNow(this) }
+        val install = button(tr("Install update", "安装新版", "安裝新版")) { AppUpdates.status.value?.ready?.let(::installUpdate) }
         box.addView(message)
         box.addView(install)
         box.addView(checkButton)
-        val repository = getString(R.string.project_url)
-        box.addView(label("GitHub 项目仓库", 14, muted))
-        box.addView(
-            button(repository) {
-                    try {
-                        startActivity(
-                            Intent(Intent.ACTION_VIEW, repository.toUri())
-                                .addCategory(Intent.CATEGORY_BROWSABLE)
-                        )
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        getSystemService(android.content.ClipboardManager::class.java)
-                            .setPrimaryClip(
-                                android.content.ClipData.newPlainText("GitHub", repository)
-                            )
-                        Toast.makeText(this, "没有可用的浏览器，已复制仓库地址", Toast.LENGTH_LONG).show()
-                    }
-                }
-                .apply {
-                    isAllCaps = false
-                    textSize = 14f
-                    minimumHeight = dp(48)
-                    setSingleLine(false)
-                    setTextColor(if (dark) Color.rgb(139, 193, 255) else Color.rgb(19, 83, 175))
-                    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                }
-        )
+        val download=button(tr("Download update", "下载更新", "下載更新"),true){AppUpdates.download(this)}
+        box.addView(download)
         val observer =
             androidx.lifecycle.Observer<UpdateStatus> { state ->
-                message.text = state.text
+                val offer=state.offer
+                download.isVisible=offer!=null && !state.busy
+                message.text=if(offer==null)state.text else listOf(
+                    state.text+"   "+offer.version+"   ·   "+android.text.format.Formatter.formatFileSize(this,offer.bytes),
+                    offer.details(language.tag)?:tr("No release notes provided", "此版本未提供更新说明", "此版本未提供更新說明")
+                ).joinToString("\n\n")
                 checkButton.isEnabled = !state.busy
                 install.isVisible = state.ready != null
-                if (state.ready != null) lastPrompt = state
+                if (state.ready != null || state.offer!=null) lastPrompt = state
             }
         aboutDialog =
             AlertDialog.Builder(this)
-                .setTitle("软件更新")
+                .setTitle(tr("Software update", "软件更新", "軟體更新"))
                 .setView(ScrollView(this).apply { addView(box) })
-                .setPositiveButton("关闭", null)
+                .setPositiveButton(tr("Close", "关闭", "關閉"), null)
                 .setOnDismissListener {
                     AppUpdates.status.removeObserver(observer)
                     aboutDialog = null
                 }
                 .show()
+        if(check && AppUpdates.status.value?.ready==null) AppUpdates.checkNow(this)
         AppUpdates.status.observe(this, observer)
     }
 
     private var settingsDialog: android.app.Dialog? = null
 
-    private fun settings() {
-        val dialog =
-            android.app.Dialog(
-                this,
-                com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar,
-            )
-        settingsDialog = dialog
-        val root =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(if (dark) Color.rgb(19, 26, 37) else Color.rgb(244, 248, 253))
-            }
-        val win = dialog.window!!
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, w ->
-            val b =
-                w.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-            v.setPadding(dp(18) + b.left, dp(8) + b.top, dp(18) + b.right, b.bottom)
+    private fun page(title:String,build:(LinearLayout,android.app.Dialog)->Unit):android.app.Dialog {
+        val dialog=android.app.Dialog(this,com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar)
+        val win=dialog.window!!
+        val root=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setBackgroundColor(if(dark)Color.rgb(19,19,22) else Color.rgb(250,248,251))
+        }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win,false)
+        ViewCompat.setOnApplyWindowInsetsListener(root){v,w->
+            val b=w.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left,b.top,b.right,b.bottom)
             w
         }
-        root.addView(
-            LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(button("‹  返回") { dialog.dismiss() })
-                addView(
-                    label("   设置", 23).apply {
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    }
-                )
+        root.addView(LinearLayout(this).apply{
+            gravity=Gravity.CENTER_VERTICAL
+            setBackgroundColor(if(dark)panel else Color.rgb(240,238,242))
+            setPadding(dp(6),dp(6),dp(12),dp(6))
+            addView(icon(R.drawable.ic_back,tr("Back", "返回", "返回")){dialog.dismiss()})
+            addView(label(title,22).apply{setPadding(dp(10),0,0,0)})
+        })
+        val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(24))}
+        root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
+        build(body,dialog)
+        dialog.setContentView(root)
+        dialog.show()
+        win.setLayout(-1,-1)
+        androidx.core.view.WindowCompat.getInsetsController(win,root).apply{
+            isAppearanceLightStatusBars=!dark
+            isAppearanceLightNavigationBars=!dark
+        }
+        root.apply{alpha=0f;translationX=dp(14).toFloat();animate().alpha(1f).translationX(0f).setDuration(170).start()}
+        return dialog
+    }
+    private fun LinearLayout.entry(id:Int,title:String,summary:String,action:()->Unit){
+        val item=LinearLayout(this@MainActivity).apply{
+            gravity=Gravity.CENTER_VERTICAL
+            minimumHeight=dp(80)
+            setPadding(dp(10),dp(11),dp(10),dp(11))
+            val bg=android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground,bg,true)
+            setBackgroundResource(bg.resourceId)
+            addView(ImageView(context).apply{setImageResource(id);setColorFilter(muted)},LinearLayout.LayoutParams(dp(25),dp(25)).apply{marginEnd=dp(20)})
+            addView(LinearLayout(context).apply{
+                orientation=LinearLayout.VERTICAL
+                addView(label(title,19).apply{setPadding(0,0,0,dp(3))})
+                addView(label(summary,14,muted).apply{setPadding(0,0,0,0)})
+            },LinearLayout.LayoutParams(0,-2,1f))
+            isFocusable=true
+            setOnClickListener{action()}
+        }
+        addView(item)
+    }
+    private fun settings(){
+        settingsDialog=page(tr("Settings", "设置", "設定")){body,dialog->
+            body.entry(R.drawable.ic_settings,tr("General", "一般", "一般"),tr("Download notifications and permissions", "下载通知与系统权限", "下載通知與系統許可權")){
+                val target=if(Build.VERSION.SDK_INT>=26)Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName) else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri())
+                runCatching{startActivity(target)}.onFailure{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri()))}
             }
-        )
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        fun section(name: String) {
-            body.addView(label(name, 14, muted).apply { setPadding(dp(4), dp(20), 0, dp(6)) })
-        }
-        fun entry(name: String, action: () -> Unit) {
-            body.addView(
-                button(name, action = action).apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    minHeight = dp(56)
+            body.entry(R.drawable.ic_folder,tr("Download folders", "下载目录", "下載目錄"),tr("Gallery and system downloads", "相册与系统下载列表", "相簿與系統下載列表")){
+                page(tr("Download folders", "下载目录", "下載目錄")){box,_->
+                    box.entry(R.drawable.ic_folder,tr("Open gallery", "打开系统相册", "開啟系統相簿"),"Movies/tualo   ·   Pictures/tualo"){
+                        runCatching{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY))}.onFailure{showHistory()}
+                    }
+                    box.entry(R.drawable.ic_download,tr("System downloads", "系统下载列表", "系統下載列表"),"Downloads"){
+                        runCatching{startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}.onFailure{showHistory()}
+                    }
                 }
-            )
-        }
-        section("外观")
-        val modes = listOf("system", "light", "dark")
-        val names = arrayOf("跟随系统", "浅色", "深色")
-        val selected = modes.indexOf(appearance.getString("mode", "system")).coerceAtLeast(0)
-        entry("外观主题    ·    ${names[selected]}") {
-            AlertDialog.Builder(this)
-                .setTitle("外观主题")
-                .setSingleChoiceItems(names, selected) { choice, index ->
+            }
+            body.entry(R.drawable.ic_tune,getString(R.string.format_title),getString(R.string.format_summary)){
+                dialog.dismiss()
+                tabs.getTabAt(0)?.select()
+                advancedPanel?.apply{isVisible=true;post{requestRectangleOnScreen(android.graphics.Rect(0,0,width,height))}}
+            }
+            body.entry(R.drawable.ic_account,tr("Content", "内容", "內容"),tr("Accounts and media providers", "账号授权与解析选项", "賬號授權與解析選項")){startActivity(Intent(this,AccountsActivity::class.java))}
+            val modes=listOf("system","light","dark")
+            val names=arrayOf(tr("System default", "跟随系统", "跟隨系統"),tr("Light", "浅色", "淺色"),tr("Dark", "深色", "深色"))
+            val selected=modes.indexOf(appearance.getString("mode","system")).coerceAtLeast(0)
+            body.entry(R.drawable.ic_appearance,tr("Appearance", "外观主题", "外觀主題"),names[selected]){
+                AlertDialog.Builder(this).setTitle(tr("Appearance", "外观主题", "外觀主題")).setSingleChoiceItems(names,selected){choice,i->
                     choice.dismiss()
-                    appearance.edit { putString("mode", modes[index]) }
+                    appearance.edit{putString("mode",modes[i])}
                     dialog.dismiss()
                     applyTheme()
+                }.show()
+            }
+            val languages=arrayOf(names[0],"简体中文","繁體中文","English")
+            val tags=listOf("","zh-Hans","zh-Hant","en")
+            val tag=AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',')
+            val index=tags.indexOf(tag).coerceAtLeast(0)
+            body.entry(R.drawable.ic_language,tr("Language", "语言", "語言"),languages[index]){
+                AlertDialog.Builder(this).setTitle(tr("Language", "语言", "語言")).setSingleChoiceItems(languages,index){choice,i->
+                    choice.dismiss()
+                    dialog.dismiss()
+                    AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(tags[i]))
+                }.show()
+            }
+            body.entry(R.drawable.ic_info,tr("About", "关于", "關於"),"v"+BuildConfig.VERSION_NAME+"   ·   "+tr("User guide and updates", "使用说明与软件更新", "使用說明與軟體更新")){about()}
+        }.apply{setOnDismissListener{settingsDialog=null}}
+    }
+    private fun about(){
+        page(tr("About", "关于", "關於")){body,_->
+            body.addView(label("tualo   "+BuildConfig.VERSION_NAME,24).apply{setPadding(dp(12),dp(18),0,dp(8))})
+            body.entry(R.drawable.ic_book,tr("Details", "详细", "詳細"),tr("User guide", "使用说明", "使用說明")){
+                page(tr("User guide", "使用说明", "使用說明")){guide,_->
+                    val names=resources.getStringArray(R.array.guide_titles)
+                    val texts=resources.getStringArray(R.array.guide_texts)
+                    guide.setPadding(dp(22),dp(14),dp(22),dp(36))
+                    names.forEachIndexed{i,title->
+                        guide.addView(label(title,19).apply{setPadding(0,dp(16),0,dp(6))})
+                        guide.addView(label(texts[i],15,muted).apply{setLineSpacing(0f,1.25f)})
+                    }
                 }
-                .show()
-        }
-        section("内容与账号")
-        entry("内容    ·    账号授权与解析选项") { startActivity(Intent(this, AccountsActivity::class.java)) }
-        section("文件与存储")
-        entry("打开系统相册") {
-            runCatching {
-                    startActivity(
-                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
-                    )
+            }
+            body.entry(R.drawable.ic_download,tr("Software update", "软件更新", "軟體更新"),tr("Current version", "当前版本", "當前版本")+"   "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")"){showUpdate(true)}
+            val url=getString(R.string.project_url)
+            body.entry(R.drawable.ic_link,"GitHub",url){
+                runCatching{startActivity(Intent(Intent.ACTION_VIEW,url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))}.onFailure{
+                    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("GitHub",url))
+                    Toast.makeText(this,tr("No browser available. Repository link copied.", "没有可用的浏览器，已复制仓库地址", "沒有可用的瀏覽器，已複製倉庫地址"),Toast.LENGTH_LONG).show()
                 }
-                .onFailure { showHistory() }
+            }
         }
-        entry("系统下载列表") {
-            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                .onFailure { showHistory() }
-        }
-        body.addView(label("视频保存在 Movies/tualo，图片和 GIF 保存在 Pictures/tualo。", 13, muted))
-        section("使用说明")
-        body.addView(
-            label(
-                "支持 $PLATFORMS。复制分享文本后点「粘贴并下载」，默认选择最高可用画质。每批最多 100 条。需要选择画质时，先粘贴并解析，再下载输入栏中的链接。",
-                14,
-            )
-        )
-        body.addView(label("长按桌面，在小组件中添加「图捞 · 粘贴并下载」。点击组件会打开应用并读取本次复制的链接。", 14))
-        body.addView(label("暂停会保留进度，取消会清除临时文件。删除历史不会删除相册文件。仅保存有权下载的内容。", 14))
-        section("版本")
-        entry("软件更新    ·    ${BuildConfig.VERSION_NAME}") { showAbout() }
-        dialog.setContentView(root)
-        dialog.setOnDismissListener { settingsDialog = null }
-        dialog.show()
-        win.setLayout(-1, -1)
     }
 
     private fun showHistory() {
@@ -1012,18 +1031,18 @@ open class MainActivity : AppCompatActivity() {
             }
         val dialog =
             AlertDialog.Builder(this)
-                .setTitle("下载历史 · ${entries.size}")
+                .setTitle(when (language) { Language.EN -> "History · ${entries.size}"; Language.HANT -> "下載歷史 · ${entries.size}"; else -> "下载历史 · ${entries.size}" })
                 .setView(box)
-                .setPositiveButton("关闭", null)
-                .setNegativeButton("清空记录") { _, _ ->
+                .setPositiveButton(tr("Close", "关闭", "關閉"), null)
+                .setNegativeButton(tr("Clear history", "清空记录", "清空記錄")) { _, _ ->
                     AlertDialog.Builder(this)
-                        .setMessage("清空所有下载记录？相册文件会保留。")
-                        .setPositiveButton("清空") { _, _ -> history.clear() }
-                        .setNegativeButton("取消", null)
+                        .setMessage(tr("Clear all history? Saved files will remain.", "清空所有下载记录？相册文件会保留。", "清空所有下載記錄？相簿檔案會保留。"))
+                        .setPositiveButton(tr("Clear", "清空", "清空")) { _, _ -> history.clear() }
+                        .setNegativeButton(tr("Cancel", "取消", "取消"), null)
                         .show()
                 }
                 .create()
-        for ((key, title) in listOf("failed_urls" to "重试失败项", "skipped" to "填入已取消项")) {
+        for ((key, title) in listOf("failed_urls" to tr("Retry failed items", "重试失败项", "重試失敗項"), "skipped" to tr("Load canceled items", "填入已取消项", "填入已取消項"))) {
             val raw = prefs.getString(key, "").orEmpty()
             if (raw.isNotBlank())
                 box.addView(
@@ -1032,17 +1051,17 @@ open class MainActivity : AppCompatActivity() {
                         tabs.getTabAt(0)?.select()
                         input.setText(raw)
                         if (key == "failed_urls" && start.isEnabled) {
-                            render(State("准备重试"))
+                            render(State(tr("Ready to retry", "准备重试", "準備重試")))
                             submit(
                                 prefs.getString("failed_album", "")?.takeIf {
                                     it.startsWith("album:")
                                 }
                             )
-                        } else Toast.makeText(this, "链接已填入首页", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this, tr("Links loaded into the download tab", "链接已填入首页", "連結已填入首頁"), Toast.LENGTH_SHORT).show()
                     }
                 )
         }
-        if (entries.isEmpty()) box.addView(label("暂无下载记录"))
+        if (entries.isEmpty()) box.addView(label(tr("No download history", "暂无下载记录", "暫無下載記錄")))
         val list = ListView(this)
         list.adapter =
             object : BaseAdapter() {
@@ -1094,8 +1113,8 @@ open class MainActivity : AppCompatActivity() {
             val video =
                 runCatching { contentResolver.getType(uri)?.startsWith("video/") == true }
                     .getOrDefault(false)
-            val actions = mutableListOf("打开文件", "填入来源链接", "删除记录")
-            if (video) actions.add(0, "▶ 播放预览")
+            val actions = mutableListOf("打开文件", tr("Load source link", "填入来源链接", "填入來源連結"), tr("Remove from history", "删除记录", "刪除記錄"))
+            if (video) actions.add(0, tr("▶ Play preview", "▶ 播放预览", "▶ 播放預覽"))
             AlertDialog.Builder(this)
                 .setTitle(item.optString("title"))
                 .setItems(actions.toTypedArray()) { _, choice ->
@@ -1113,8 +1132,8 @@ open class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 .onFailure {
-                                    ErrorLog.add(this, "打开文件", "文件不存在或无法打开", it)
-                                    Toast.makeText(this, "文件不存在或无法打开", Toast.LENGTH_SHORT).show()
+                                    ErrorLog.add(this, "打开文件", tr("File missing or cannot be opened", "文件不存在或无法打开", "檔案不存在或無法開啟"), it)
+                                    Toast.makeText(this, tr("File missing or cannot be opened", "文件不存在或无法打开", "檔案不存在或無法開啟"), Toast.LENGTH_SHORT).show()
                                 }
                         1 -> {
                             dialog.dismiss()

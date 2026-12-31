@@ -16,7 +16,7 @@ data class State(val message: String, val busy: Boolean = false, val progress: I
 class DownloadService : Service() {
     companion object {
         val preview = MutableLiveData<String?>()
-        val state = MutableLiveData(State("粘贴链接或从其他应用分享，每行一条"))
+        val state = MutableLiveData(State(""))
         @Volatile
         var control = TransferControl()
             private set
@@ -71,9 +71,9 @@ class DownloadService : Service() {
         control = TransferControl { update(State(it, true)) }
         if (Build.VERSION.SDK_INT >= 26)
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "下载进度", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, tr("Download progress", "下载进度", "下載進度"), NotificationManager.IMPORTANCE_LOW)
             )
-        val initial = State("准备下载", true)
+        val initial = State(tr("Preparing download", "准备下载", "準備下載"), true)
         startForeground(42, notice(initial))
         state.value = initial
         val quality = intent.getStringExtra("quality") ?: BEST_QUALITY
@@ -85,8 +85,8 @@ class DownloadService : Service() {
                 try {
                     runQueue(urls, quality, animation, interval, choices)
                 } catch (e: Exception) {
-                    ErrorLog.add(this, "下载队列", downloadError(e.message), e)
-                    State("任务中断：${e.message}")
+                    ErrorLog.add(this, tr("Download queue", "下载队列", "下載佇列"), downloadError(e.message), e)
+                    State(when (language) { Language.EN -> "Task interrupted · ${e.message}"; Language.HANT -> "任務中斷：${e.message}"; else -> "任务中断：${e.message}" })
                 }
             android.os.Handler(mainLooper).post {
                 running = false
@@ -100,7 +100,7 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        ErrorLog.add(this, "下载队列", "系统前台服务超时")
+        ErrorLog.add(this, tr("Download queue", "下载队列", "下載佇列"), tr("Foreground service timed out", "系统前台服务超时", "系統前臺服務超時"))
         control.cancel()
         stopSelf()
     }
@@ -118,7 +118,7 @@ class DownloadService : Service() {
         var completed = 0
         var last = ""
         val root = File(noBackupFilesDir, "transfers")
-        check(root.isDirectory || root.mkdirs()) { "无法创建下载目录" }
+        check(root.isDirectory || root.mkdirs()) { tr("Cannot create download folder", "无法创建下载目录", "無法建立下載目錄") }
         // Only unfinished work survives a restart. Expire abandoned fragments after a week.
         root
             .listFiles()
@@ -162,16 +162,16 @@ class DownloadService : Service() {
                 if (i > 0)
                     for (tick in interval * 4 downTo 1) {
                         control.checkPoint()
-                        if (tick % 4 == 0) progress("下一项将在 ${tick/4} 秒后开始")
+                        if (tick % 4 == 0) progress(when (language) { Language.EN -> "Next item in ${tick/4} s"; Language.HANT -> "下一項將在 ${tick/4} 秒後開始"; else -> "下一项将在 ${tick/4} 秒后开始" })
                         Thread.sleep(250)
                     }
                 control.checkPoint()
-                check(dir.isDirectory || dir.mkdirs()) { "无法写入临时目录" }
+                check(dir.isDirectory || dir.mkdirs()) { tr("Cannot write temporary files", "无法写入临时目录", "無法寫入臨時目錄") }
                 preview.postValue(null)
-                progress("正在处理 ${detectPlatform(url).label}")
+                progress(when (language) { Language.EN -> "Processing ${detectPlatform(url).label}"; Language.HANT -> "正在處理 ${detectPlatform(url).label}"; else -> "正在处理 ${detectPlatform(url).label}" })
                 fun save(media: Media) {
                     control.checkPoint()
-                    progress("正在保存到相册 · ${media.quality}")
+                    progress(when (language) { Language.EN -> "Saving to gallery · ${media.quality}"; Language.HANT -> "正在儲存到相簿 · ${media.quality}"; else -> "正在保存到相册 · ${media.quality}" })
                     publish(media, url, control)
                     last = media.title + " · " + media.quality
                 }
@@ -207,11 +207,11 @@ class DownloadService : Service() {
                             )
                         },
                     ) {
-                        check(choices.isBlank()) { "媒体列表不可用，请重新解析后选择画质" }
+                        check(choices.isBlank()) { tr("Media list unavailable. Analyze again to select quality.", "媒体列表不可用，请重新解析后选择画质", "媒體列表不可用，請重新解析後選擇畫質") }
                         val media =
                             withBiliFallback(url, control) { fallback ->
                                 if (!fallback) FFmpeg.getInstance().init(application)
-                                else progress("正在尝试 B 站备用 MP4 线路")
+                                else progress(tr("Trying alternate Bilibili MP4 stream", "正在尝试 B 站备用 MP4 线路", "正在嘗試 B 站備用 MP4 線路"))
                                 val output =
                                     if (fallback)
                                         File(dir, "html5").apply { check(isDirectory || mkdirs()) }
@@ -229,12 +229,12 @@ class DownloadService : Service() {
                 }
                 ErrorLog.add(
                     this,
-                    "下载 · ${detectPlatform(url).label} · 第 ${i+1} 项",
+                    when (language) { Language.EN -> "Download · ${detectPlatform(url).label} · Item ${i+1}"; Language.HANT -> "下載 · ${detectPlatform(url).label} · 第 ${i+1} 項"; else -> "下载 · ${detectPlatform(url).label} · 第 ${i+1} 项" },
                     downloadError(e.message),
                     e,
                 )
                 failed += url
-                if (firstError.isBlank()) firstError = "第 ${i+1} 项：${downloadError(e.message)}"
+                if (firstError.isBlank()) firstError = when (language) { Language.EN -> "Item ${i+1} · ${downloadError(e.message)}"; Language.HANT -> "第 ${i+1} 項：${downloadError(e.message)}"; else -> "第 ${i+1} 项：${downloadError(e.message)}" }
             }
             completed = i + 1
             checkpoint(completed)
@@ -256,8 +256,8 @@ class DownloadService : Service() {
             putString("skipped", result.skipped.joinToString("\n"))
         }
         val summary =
-            if (!batch && done == 1) "已保存到相册 · $last"
-            else "成功 $done · 失败 ${failed.size} · 已取消 $skipped"
+            if (!batch && done == 1) when (language) { Language.EN -> "Saved to gallery · $last"; Language.HANT -> "已儲存到相簿 · $last"; else -> "已保存到相册 · $last" }
+            else when (language) { Language.EN -> "Saved $done · Failed ${failed.size} · Canceled $skipped"; Language.HANT -> "成功 $done · 失敗 ${failed.size} · 已取消 $skipped"; else -> "成功 $done · 失败 ${failed.size} · 已取消 $skipped" }
         return State(listOf(summary, firstError).filter { it.isNotBlank() }.joinToString("\n"))
     }
 
@@ -308,16 +308,16 @@ class DownloadService : Service() {
                 val speed = Regex("""at\s+(\S+/s)""").find(line)?.groupValues?.get(1)
                 val text =
                     listOfNotNull(
-                            if (p < 0) "正在处理视频" else "下载中 $p%",
+                            if (p < 0) tr("Processing video", "正在处理视频", "正在處理影片") else when (language) { Language.EN -> "Downloading $p%"; Language.HANT -> "下載中 $p%"; else -> "下载中 $p%" },
                             speed,
-                            if (eta > 0) "剩余约 $eta 秒" else null,
+                            if (eta > 0) when (language) { Language.EN -> "About $eta s left"; Language.HANT -> "剩餘約 $eta 秒"; else -> "剩余约 $eta 秒" } else null,
                         )
                         .joinToString(" · ")
                 report(text, p)
             }
             val file =
                 dir.listFiles()?.filter { isCompletedVideo(it.name) }?.singleOrNull()
-                    ?: error("未获得完整的视频文件")
+                    ?: error(tr("Incomplete video file", "未获得完整的视频文件", "未獲得完整的影片檔案"))
             Media(file, file.nameWithoutExtension, videoSize(file) ?: quality)
         }
     }

@@ -13,7 +13,7 @@ data class Media(val file: File, val title: String, val quality: String)
 
 fun Context.publish(media: Media, url: String, control: TransferControl) {
     val file = media.file
-    require(file.length() > 0) { "文件为空" }
+    require(file.length() > 0) { tr("Empty file", "文件为空", "檔案為空") }
     val mime =
         when (file.extension.lowercase()) {
             "gif" -> "image/gif"
@@ -26,7 +26,7 @@ fun Context.publish(media: Media, url: String, control: TransferControl) {
             "webm" -> "video/webm"
             "mp4",
             "m4v" -> "video/mp4"
-            else -> error("无法识别文件格式")
+            else -> error(tr("Unknown file format", "无法识别文件格式", "無法識別檔案格式"))
         }
     val image = mime.startsWith("image/")
     val folder = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
@@ -42,21 +42,21 @@ fun Context.publish(media: Media, url: String, control: TransferControl) {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(folder), "tualo")
-                check(dir.isDirectory || dir.mkdirs()) { "无法创建相册目录" }
+                check(dir.isDirectory || dir.mkdirs()) { tr("Cannot create media folder", "无法创建相册目录", "無法建立相簿目錄") }
                 put(
                     MediaStore.MediaColumns.DATA,
                     File(dir, "${System.currentTimeMillis()}_${file.name}").absolutePath,
                 )
             }
         }
-    val uri = contentResolver.insert(collection, values) ?: error("无法创建相册文件")
+    val uri = contentResolver.insert(collection, values) ?: error(tr("Cannot create media file", "无法创建相册文件", "無法建立相簿檔案"))
     try {
         contentResolver.openOutputStream(uri)?.use { out ->
             file.inputStream().use { control.copy(it, out) }
-        } ?: error("无法写入相册")
+        } ?: error(tr("Cannot write to gallery", "无法写入相册", "無法寫入相簿"))
         if (Build.VERSION.SDK_INT >= 29) {
             val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-            check(contentResolver.update(uri, ready, null, null) > 0) { "无法发布到相册" }
+            check(contentResolver.update(uri, ready, null, null) > 0) { tr("Cannot publish to gallery", "无法发布到相册", "無法釋出到相簿") }
         }
     } catch (e: Exception) {
         contentResolver.delete(uri, null, null)

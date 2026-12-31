@@ -9,14 +9,14 @@ import java.util.zip.ZipFile
 
 internal fun writeWordPdf(file: File, output: File, control: TransferControl) {
     val blocks = wordBlocks(file)
-    require(blocks.any { it.text.isNotBlank() || it.image != null }) { "未找到可转换的正文" }
+    require(blocks.any { it.text.isNotBlank() || it.image != null }) { tr("No text or images to convert", "未找到可转换的正文", "未找到可轉換的正文") }
     val zip = if (blocks.any { it.image != null }) ZipFile(file) else null
     try {
         val pdf = PdfDocument()
         try {
             var number = 0
             fun start(): PdfDocument.Page {
-                check(++number <= 500) { "超过 500 页" }
+                check(++number <= 500) { tr("More than 500 pages", "超过 500 页", "超過 500 頁") }
                 return pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create())
             }
             var page: PdfDocument.Page? = start()
@@ -50,7 +50,7 @@ internal fun writeWordPdf(file: File, output: File, control: TransferControl) {
                         opt.inJustDecodeBounds = false
                         val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, opt) ?: continue
                         imagePixels += bmp.width.toLong() * bmp.height
-                        require(imagePixels <= 20_000_000) { "文档图片过多" }
+                        require(imagePixels <= 20_000_000) { tr("Too many document images", "文档图片过多", "文件圖片過多") }
                         val scale = minOf(495f / bmp.width, 715f / bmp.height, 1f)
                         val height = (bmp.height * scale).toInt()
                         if (y + height > 792) next()
