@@ -1,4 +1,4 @@
-# tualo 2.0.3
+# tualo 2.0.4
 
 ## Windows 电脑版
 
@@ -12,7 +12,7 @@ Android 7.0 及以上的媒体下载工具。包名为 com.example.xvideodownloa
 
 ## 安装
 
-**[下载 2.0.3 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/41ba6dd76a865ed8d2305e2a9ebad593594509da/tualo-2.0.3-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/41ba6dd76a865ed8d2305e2a9ebad593594509da.zip)
+**[下载 2.0.4 安卓正式版 APK（ARM64）](https://github.com/christmaspick/tualo/raw/7a94e70d437754541a65f26087bc4b1ad85d7835/tualo-2.0.4-arm64-v8a-release.apk)** · [含 APK 的 ZIP](https://github.com/christmaspick/tualo/archive/7a94e70d437754541a65f26087bc4b1ad85d7835.zip)
 
 主分支的 Code → Download ZIP 只含项目源码。
 

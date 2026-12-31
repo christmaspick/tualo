@@ -1,12 +1,12 @@
 {
-  "versionCode": 25,
-  "version": "2.0.3",
-  "commit": "41ba6dd76a865ed8d2305e2a9ebad593594509da",
-  "bytes": 59350472,
-  "sha256": "ad045a9e0ac31b49e3dc76e5f657cef947ec4f3efbbd2e62932e552a2c0778ca",
+  "versionCode": 26,
+  "version": "2.0.4",
+  "commit": "7a94e70d437754541a65f26087bc4b1ad85d7835",
+  "bytes": 59351404,
+  "sha256": "8e3cdf9148892fcfbe8fab67141e90c72ee0c1f4e0f99db654ca88ec724373f4",
   "notes": {
-    "zh-Hans": "重新设计功能图标，精简侧栏，设置子页面改为全屏展示。语言移至「一般」，应用图标移至「主题」，下载格式在首页调整。",
-    "zh-Hant": "重新設計功能圖示，精簡側欄，設定子頁面改為全螢幕顯示。語言移至「一般」，應用程式圖示移至「主題」，下載格式在首頁調整。",
-    "en": "Redesigned icons, simplified the drawer and made settings pages full screen. Find Language under General, App icon under Theme and download formats on the home screen."
+    "zh-Hans": "简化文件转换图标。「内容」页统一使用左上角返回箭头，滚动时顶栏保持固定。",
+    "zh-Hant": "簡化檔案轉換圖示。「內容」頁統一使用左上角返回箭頭，捲動時頂欄保持固定。",
+    "en": "Simplified the file conversion icon. Content settings now use the same back arrow as other settings pages, with the header fixed while scrolling."
   }
 }
