@@ -82,6 +82,35 @@ class HomeTest {
             }
             settle()
             assertTrue(drawer.isDrawerOpen(left))
+            fun rows(parent: ViewGroup) = parent.descendants.filterIsInstance<android.widget.TextView>()
+                .associateBy { it.text.toString() }
+            val menu = rows(drawer.getChildAt(1) as ViewGroup)
+            assertEquals(setOf("Settings","General","Download folders","Content","Theme","About"), menu.keys)
+            assertFalse(menu.keys.any { it in listOf("Format","Language","App icon") })
+            for ((name, expected) in mapOf("General" to listOf("Language","Notifications","App permissions"),
+                "Theme" to listOf("Accent color","Display mode","App icon"))) {
+                (menu.getValue(name).parent.parent as android.view.View).performClick()
+                val page = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                val entries = rows(page.window!!.decorView as ViewGroup)
+                assertTrue(entries.keys.toString(), entries.keys.containsAll(expected))
+                for (key in expected.filter { name == "Theme" || it == "Language" }) {
+                    (entries.getValue(key).parent.parent as android.view.View).performClick()
+                    val child = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                    assertNotSame(page, child)
+                    assertEquals(-1, child.window!!.attributes.width)
+                    assertEquals(-1, child.window!!.attributes.height)
+                    val content = child.window!!.decorView as ViewGroup
+                    assertTrue(rows(content).containsKey(key))
+                    val options = content.descendants.filterIsInstance<android.widget.RadioButton>().toList()
+                    assertEquals(mapOf("Language" to 4, "Accent color" to 5, "Display mode" to 3, "App icon" to 6)[key], options.size)
+                    assertEquals(1, options.count { it.isChecked })
+                    content.descendants.first { it.contentDescription == "Back" }.performClick()
+                    assertFalse(child.isShowing)
+                    assertTrue(page.isShowing)
+                }
+                page.dismiss()
+            }
+            assertTrue(root.descendants.any { it.contentDescription == "Download options" })
             assertEquals(0, drawer.getChildAt(1).left)
             assertTrue(drawer.getChildAt(1).width < drawer.width)
             activity.onBackPressedDispatcher.onBackPressed()

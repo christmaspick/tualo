@@ -13,8 +13,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 37
-        versionCode = 24
-        versionName = "2.0.2"
+        versionCode = 25
+        versionName = "2.0.3"
     }
     splits {
         abi {

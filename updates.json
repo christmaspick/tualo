@@ -1,12 +1,12 @@
 {
-  "versionCode": 24,
-  "version": "2.0.2",
-  "commit": "f215e87f23938eaa0f70e524fb0d0eb44512b0c1",
-  "bytes": 59345391,
-  "sha256": "4371c6a4065fcbad936be285fa4e318b548c9ef6f768e8225129156f51e7699d",
+  "versionCode": 25,
+  "version": "2.0.3",
+  "commit": "41ba6dd76a865ed8d2305e2a9ebad593594509da",
+  "bytes": 59350472,
+  "sha256": "ad045a9e0ac31b49e3dc76e5f657cef947ec4f3efbbd2e62932e552a2c0778ca",
   "notes": {
-    "zh-Hans": "修复 Pixiv 动图下载失败的问题。",
-    "zh-Hant": "修復 Pixiv 動圖下載失敗的問題。",
-    "en": "Fixed a download failure affecting Pixiv animations."
+    "zh-Hans": "重新设计功能图标，精简侧栏，设置子页面改为全屏展示。语言移至「一般」，应用图标移至「主题」，下载格式在首页调整。",
+    "zh-Hant": "重新設計功能圖示，精簡側欄，設定子頁面改為全螢幕顯示。語言移至「一般」，應用程式圖示移至「主題」，下載格式在首頁調整。",
+    "en": "Redesigned icons, simplified the drawer and made settings pages full screen. Find Language under General, App icon under Theme and download formats on the home screen."
   }
 }
